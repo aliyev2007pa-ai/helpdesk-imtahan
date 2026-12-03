@@ -46,7 +46,30 @@ npm run dev
 
 ## Durum
 
-- [x] Faz 1 — iskelet, tasarım (devam ediyor: Supabase + giriş)
+### Faz 1 — devam ediyor
+
+Bitenler:
+- Next.js 16 + TypeScript + Tailwind 4 iskeleti, `src/` yapısı
+- Retro tema (Bölüm 7 renkleri), Noto Serif / Noto Sans, `latin-ext` alt kümesi
+- Bütün arayüz metinleri `src/lib/i18n/az.ts` içinde
+- `(app)` / `(auth)` route grupları, mobil alt menü + masaüstü üst menü
+- Her route için `loading.tsx` iskelet ekranı
+- Güvenlik başlıkları, `.gitignore`, `.env.example`
+- Supabase projesi (Frankfurt, Free), `profiles` + `invites` tabloları + RLS
+- `private.is_admin()` yardımcı fonksiyonu; Security Advisor temiz
+- Supabase Auth: public sign-up kapalı, e-posta onayı kapalı
+- Public GitHub reposu; secret scanning + push protection açık
+
+Kalanlar:
+- `.env.local` içinde `GEMINI_API_KEY` ve `GEMINI_MODEL` boş
+- `/giris` ve `/qeydiyyat` sayfaları şu an sadece görsel; Supabase Auth'a bağlı değil
+- `/api/auth/register` (davet kontrolü, Bölüm 6.1) yazılmadı
+- Oturum koruması (middleware) yazılmadı
+- Vercel'e bağlanıp ilk deploy yapılmadı
+- Hız kontrolü (Lighthouse mobil ≥ 90) yapılmadı
+
+### Sonraki fazlar
+
 - [ ] Faz 2 — video yükleme ve analiz
 - [ ] Faz 3 — fotoğraf kesme ve soru bankası
 - [ ] Faz 4 — tek ders sınavı ve sonuç
