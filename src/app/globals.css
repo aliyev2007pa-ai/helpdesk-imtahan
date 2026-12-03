@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* Retro palet (Bolum 7). Koyu tema yok. */
+@theme {
+  --color-cream: #f6f0e1;
+  --color-surface: #fffbf2;
+  --color-line: #e2d6bd;
+  --color-ink: #3a2e26;
+  --color-ink-soft: #7a6a5a;
+  --color-teal: #2f6e6a;
+  --color-teal-dark: #255753;
+  --color-mustard: #d4a23c;
+  --color-rust: #b4533a;
+  --color-orange: #d9822b;
+  --color-olive: #5e8b4a;
+
+  --font-serif: var(--font-noto-serif), Georgia, serif;
+  --font-sans: var(--font-noto-sans), system-ui, sans-serif;
+
+  --radius-card: 8px;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+  }
+
+  /* Dokunma hedefleri en az 44px (Bolum 7) */
+  button,
+  a[role="button"] {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+}
+
+@utility card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: 0 1px 2px rgb(58 46 38 / 0.04);
+}
