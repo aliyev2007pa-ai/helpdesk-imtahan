@@ -71,6 +71,8 @@ export const az = {
     newLesson: "Yeni dərs",
     lessonNumber: "Dərs nömrəsi",
     selectVideo: "Video seç",
+    chooseFile: "Fayl seç",
+    noFileChosen: "Fayl seçilməyib",
     uploadTitle: "Yeni dərs yüklə",
     questionCount: "sual",
     fromLesson: "dərsdən",

@@ -84,21 +84,31 @@ export function NewLessonForm() {
           />
         </label>
 
-        <label className="block">
+        {/* Brauzerin oz "fayl sec" yazisi telefonun dilinde cixir; arayuz
+            tam Azerice qalsin deye asil input gizledilir ve etiket duyme
+            kimi gosterilir. */}
+        <div>
           <span className="mb-1 block text-sm text-ink-soft">{az.lessons.selectVideo}</span>
-          <input
-            type="file"
-            accept="video/*"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            disabled={disabled}
-            className="block w-full text-sm text-ink-soft file:mr-3 file:h-11 file:rounded-card file:border-0 file:bg-teal file:px-4 file:text-surface disabled:opacity-60"
-          />
-          {file ? (
-            <span className="mt-1 block text-xs text-ink-soft">
-              {file.name} — {(file.size / (1024 * 1024)).toFixed(0)} MB
+          <label
+            className={`flex items-center gap-3 ${disabled ? "opacity-60" : "cursor-pointer"}`}
+          >
+            <input
+              type="file"
+              accept="video/*"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              disabled={disabled}
+              className="sr-only"
+            />
+            <span className="flex h-11 shrink-0 items-center rounded-card bg-teal px-4 text-sm font-medium text-surface">
+              {az.lessons.chooseFile}
             </span>
-          ) : null}
-        </label>
+            <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">
+              {file
+                ? `${file.name} — ${(file.size / (1024 * 1024)).toFixed(0)} MB`
+                : az.lessons.noFileChosen}
+            </span>
+          </label>
+        </div>
 
         {error ? (
           <p role="alert" className="text-sm text-rust">
