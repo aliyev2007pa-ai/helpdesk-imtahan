@@ -69,26 +69,38 @@ yüklendiğinde test edilecek; çalışmazsa model adı değiştirilir.
 
 ## Durum
 
-### Faz 1 — devam ediyor
+### Faz 1 - bitti
+
+Canli adres: https://helpdesk-imtahan.vercel.app
 
 Bitenler:
-- Next.js 16 + TypeScript + Tailwind 4 iskeleti, `src/` yapısı
-- Retro tema (Bölüm 7 renkleri), Noto Serif / Noto Sans, `latin-ext` alt kümesi
-- Bütün arayüz metinleri `src/lib/i18n/az.ts` içinde
-- `(app)` / `(auth)` route grupları, mobil alt menü + masaüstü üst menü
-- Her route için `loading.tsx` iskelet ekranı
-- Güvenlik başlıkları, `.gitignore`, `.env.example`
-- Supabase projesi (Frankfurt, Free), `profiles` + `invites` tabloları + RLS
-- `private.is_admin()` yardımcı fonksiyonu; Security Advisor temiz
-- Supabase Auth: public sign-up kapalı, e-posta onayı kapalı
-- Public GitHub reposu; secret scanning + push protection açık
+- Next.js 16 + TypeScript + Tailwind 4 iskeleti, `src/` yapisi
+- Retro tema (Bolum 7 renkleri), Noto Serif / Noto Sans, `latin-ext` alt kumesi
+- Butun arayuz metinleri `src/lib/i18n/az.ts` icinde
+- `(app)` / `(auth)` route gruplari, mobil alt menu + masaustu ust menu
+- Her route icin `loading.tsx` iskelet ekrani
+- Guvenlik basliklari, `.gitignore`, `.env.example`
+- Supabase projesi (Frankfurt, Free), `profiles` + `invites` tablolari + RLS
+- `private.is_admin()` yardimci fonksiyonu; Security Advisor temiz
+- Supabase Auth: public sign-up kapali, e-posta onayi kapali
+- Public GitHub reposu; secret scanning + push protection acik
+- `/api/auth/register` (davet kontrolu, Bolum 6.1), `/api/auth/login`, `/api/auth/logout`
+- `/giris` ve `/qeydiyyat` sayfalari Supabase Auth'a bagli
+- Oturum korumasi (`src/middleware.ts`), `/parametrler` sayfasi + cikis
+- Vercel (fra1) uzerinde production deploy; 6 ortam degiskeni production + preview
+
+Canlida dogrulandi:
+- `/` ve `/giris` -> HTTP 200, Azerice arayuz
+- davetsiz kayit -> HTTP 403 "Bu e-poct devet olunmayib."
+- yanlis sifre -> HTTP 401 "E-poct ve ya sifre yanlisdir."
 
 Kalanlar:
-- `/giris` ve `/qeydiyyat` sayfaları şu an sadece görsel; Supabase Auth'a bağlı değil
-- `/api/auth/register` (davet kontrolü, Bölüm 6.1) yazılmadı
-- Oturum koruması (middleware) yazılmadı
-- Vercel'e bağlanıp ilk deploy yapılmadı
-- Hız kontrolü (Lighthouse mobil ≥ 90) yapılmadı
+- GitHub -> Vercel git baglantisi (her push'ta otomatik deploy) kurulmadi;
+  Vercel GitHub integration'inin kurulmasi gerekiyor
+- Ilk admin hesabi acilmadi: `ADMIN_EMAIL` ile `/qeydiyyat` uzerinden kayit
+- Hiz kontrolu (Lighthouse mobil >= 90) gercek telefonda yapilmadi.
+  Olculen: JS 182 KB gzip (iyi), fontlar 4 dosyada 417 KB (agir olabilir)
+- `src/middleware.ts` icin Next 16 `proxy` adlandirmasina gecis (uyari, engel degil)
 
 ### Sonraki fazlar
 
