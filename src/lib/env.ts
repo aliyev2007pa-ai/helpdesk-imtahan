@@ -12,9 +12,9 @@ const schema = z.object({
   ADMIN_EMAIL: z.email(),
 });
 
-// Deyerin sonuna dusen bosluq ve ya satir sonu () simvolu bir cox
-// panelde gorunmur, amma acari ve ya e-poctu yararsiz edir. Ona gore
-// her deyer yoxlanisdan evvel kirpilir.
+// Deyerin sonunda bosluq ve ya satir sonu simvolu bir cox panelde
+// gorunmur, amma acari ve ya e-poctu yararsiz edir. Ona gore her
+// deyer yoxlanisdan evvel kirpilir.
 const clean = (value: string | undefined) => value?.trim();
 
 const parsed = schema.safeParse({
