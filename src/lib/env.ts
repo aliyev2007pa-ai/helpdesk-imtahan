@@ -12,13 +12,18 @@ const schema = z.object({
   ADMIN_EMAIL: z.email(),
 });
 
+// Deyerin sonuna dusen bosluq ve ya satir sonu () simvolu bir cox
+// panelde gorunmur, amma acari ve ya e-poctu yararsiz edir. Ona gore
+// her deyer yoxlanisdan evvel kirpilir.
+const clean = (value: string | undefined) => value?.trim();
+
 const parsed = schema.safeParse({
-  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-  GEMINI_MODEL: process.env.GEMINI_MODEL,
-  ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+  NEXT_PUBLIC_SUPABASE_URL: clean(process.env.NEXT_PUBLIC_SUPABASE_URL),
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: clean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+  SUPABASE_SERVICE_ROLE_KEY: clean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+  GEMINI_API_KEY: clean(process.env.GEMINI_API_KEY),
+  GEMINI_MODEL: clean(process.env.GEMINI_MODEL),
+  ADMIN_EMAIL: clean(process.env.ADMIN_EMAIL),
 });
 
 if (!parsed.success) {
