@@ -44,6 +44,29 @@ npm run dev
   sonra silinir. Sitede video oynatılmaz.
 - Koyu tema yoktur.
 
+## Gemini modeli
+
+`GEMINI_MODEL` = `gemini-3.5-flash` (2026-12-04'te seçildi).
+
+Seçim gerçek ölçümle yapıldı, aynı Azerice soru dört modele soruldu:
+
+| Model | Sonuç | Süre |
+|---|---|---|
+| `gemini-3.5-flash` | 200 OK, doğru Azerice cevap | **9,9 sn** |
+| `gemini-3.7-flash` | zaman aşımı | >150 sn |
+| `gemini-3.8-flash` | zaman aşımı (bir önceki denemede ~2 dk) | >150 sn |
+| `gemini-flash-latest` | 503 "high demand" | — |
+| `gemini-2.5-flash` | 404 — yeni kullanıcılara kapalı | — |
+
+Akıcılık şartı (Bölüm 6.8) yüzünden en hızlı çalışan stabil Flash modeli seçildi.
+Model adı koda gömülü değil; yavaşlarsa veya yenisi çıkarsa `.env.local` ve Vercel
+ortam değişkeninde tek satır değiştirmek yeterli.
+
+**Henüz doğrulanmadı:** bu modelin video girişi. Faz 2'de ilk gerçek video
+yüklendiğinde test edilecek; çalışmazsa model adı değiştirilir.
+
+**Not:** API anahtarları artık `AIza...` yerine `AQ....` biçiminde geliyor.
+
 ## Durum
 
 ### Faz 1 — devam ediyor
@@ -61,7 +84,6 @@ Bitenler:
 - Public GitHub reposu; secret scanning + push protection açık
 
 Kalanlar:
-- `.env.local` içinde `GEMINI_API_KEY` ve `GEMINI_MODEL` boş
 - `/giris` ve `/qeydiyyat` sayfaları şu an sadece görsel; Supabase Auth'a bağlı değil
 - `/api/auth/register` (davet kontrolü, Bölüm 6.1) yazılmadı
 - Oturum koruması (middleware) yazılmadı
