@@ -129,6 +129,32 @@ Kalanlar:
   Olculen: JS 182 KB gzip (iyi), fontlar 4 dosyada 417 KB (agir olabilir)
 - `src/middleware.ts` icin Next 16 `proxy` adlandirmasina gecis (uyari, engel degil)
 
+### Faz 2 - devam ediyor
+
+Bitenler:
+- Migration: `lessons`, `topics`, `concepts`, `frames`, `gemini_usage` + RLS + index
+- Private `uploads` kovasi (son video parcasi icin, yalniz admin)
+- `/api/lessons` (ders kaydi, ayni numara varsa 409 + "yeniden emal edilsin?")
+- `/api/lessons/[id]/upload-session`, `upload-finalize`, `file-state`
+- `/api/lessons/[id]/analyze` - Gemini cagrisi #1, structured output, zod dogrulama
+- `PipelineProvider` + her sayfada gorunen ilerleme gostergesi
+- `/dersler/yeni` yukleme formu (gercek yuzdeli cubuk), `/dersler`, `/dersler/[id]`
+- Arayuzde tek bir yabanci kelime kalmamasi icin dosya secici de Azericelestirildi
+
+Canlida dogrulandi:
+- Girissiz butun `/api/lessons/*` uclari -> 401; `/dersler*` -> 307 yonlendirme
+- Tarayici paketinde Gemini anahtari, servis anahtari ve admin e-postasi yok
+- Git gecmisinde hicbir sir yok
+
+Kalanlar:
+- **Gercek bir ders videosu ile ucan uca test edilmedi.** Analiz cagrisinin
+  15-30 dakikalik videoda 300 saniyelik Vercel sinirina sigip sigmadigi,
+  modelin video girdisini kabul edip etmedigi henuz olculmedi.
+- Gemini gunluk cagri siniri (plan Bolum 6.7) henuz route'lara eklenmedi
+- Hiz kontrolu yapilmadi
+- Analiz bitince ders `capturing_frames` durumunda kaliyor; kare kesme ve
+  soru uretimi Faz 3'un isi
+
 ### Sonraki fazlar
 
 - [ ] Faz 2 — video yükleme ve analiz
