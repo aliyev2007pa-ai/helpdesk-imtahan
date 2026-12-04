@@ -74,6 +74,7 @@ export const az = {
     chooseFile: "Fayl seç",
     noFileChosen: "Fayl seçilməyib",
     uploadTitle: "Yeni dərs yüklə",
+    startUpload: "Yüklə və təhlil et",
     questionCount: "sual",
     fromLesson: "dərsdən",
     fromAi: "AI",

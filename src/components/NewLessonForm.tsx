@@ -123,7 +123,7 @@ export function NewLessonForm() {
           disabled={disabled}
           className="h-11 w-full rounded-card bg-teal font-medium text-surface disabled:opacity-60"
         >
-          {starting ? az.common.loading : az.lessons.newLesson}
+          {starting ? az.common.loading : az.lessons.startUpload}
         </button>
       </Card>
 
