@@ -34,11 +34,15 @@ export function Field({
   name,
   type = "text",
   autoComplete,
+  minLength,
+  disabled,
 }: {
   label: string;
   name: string;
   type?: string;
   autoComplete?: string;
+  minLength?: number;
+  disabled?: boolean;
 }) {
   return (
     <label className="block mb-3">
@@ -47,20 +51,42 @@ export function Field({
         name={name}
         type={type}
         autoComplete={autoComplete}
+        minLength={minLength}
+        disabled={disabled}
         required
-        className="w-full h-12 px-3 rounded-card border border-line bg-cream text-ink"
+        className="w-full h-12 px-3 rounded-card border border-line bg-cream text-ink disabled:opacity-60"
       />
     </label>
   );
 }
 
-export function SubmitButton({ children }: { children: ReactNode }) {
+export function SubmitButton({
+  children,
+  pending,
+}: {
+  children: ReactNode;
+  pending: boolean;
+}) {
   return (
     <button
       type="submit"
-      className="w-full h-12 rounded-card bg-teal text-surface font-semibold"
+      disabled={pending}
+      className="w-full h-12 rounded-card bg-teal text-surface font-semibold disabled:opacity-60"
     >
-      {children}
+      {pending ? az.common.loading : children}
     </button>
+  );
+}
+
+export function FormError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <p
+      role="alert"
+      className="mb-3 flex items-start gap-2 rounded-card border border-rust/40 bg-rust/10 px-3 py-2 text-sm text-rust"
+    >
+      <span aria-hidden>⚠</span>
+      <span>{message}</span>
+    </p>
   );
 }
