@@ -1,0 +1,226 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAdmin } from "@/lib/auth";
+import { getServerSupabase } from "@/lib/supabase/server";
+import { generateJson } from "@/lib/gemini/generate";
+import { GeminiError } from "@/lib/gemini/files";
+import { az } from "@/lib/i18n/az";
+
+export const maxDuration = 300;
+
+const analysisSchema = z.object({
+  title: z.string().min(1).max(200),
+  summary: z.string().min(1).max(4000),
+  transcript: z.string().min(1),
+  duration_seconds: z.number().int().positive().max(60 * 60 * 6),
+  concepts: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(120),
+        topic: z.string().min(1).max(80),
+        description: z.string().min(1).max(1000),
+        timestamp_seconds: z.number().int().min(0),
+      }),
+    )
+    .min(1)
+    .max(60),
+  frames: z
+    .array(
+      z.object({
+        timestamp_seconds: z.number().int().min(0),
+        caption: z.string().min(1).max(300),
+        concept_name: z.string().max(120),
+      }),
+    )
+    .max(60),
+});
+
+const responseSchema = {
+  type: "OBJECT",
+  properties: {
+    title: { type: "STRING" },
+    summary: { type: "STRING" },
+    transcript: { type: "STRING" },
+    duration_seconds: { type: "INTEGER" },
+    concepts: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          name: { type: "STRING" },
+          topic: { type: "STRING" },
+          description: { type: "STRING" },
+          timestamp_seconds: { type: "INTEGER" },
+        },
+        required: ["name", "topic", "description", "timestamp_seconds"],
+      },
+    },
+    frames: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          timestamp_seconds: { type: "INTEGER" },
+          caption: { type: "STRING" },
+          concept_name: { type: "STRING" },
+        },
+        required: ["timestamp_seconds", "caption", "concept_name"],
+      },
+    },
+  },
+  required: ["title", "summary", "transcript", "duration_seconds", "concepts", "frames"],
+};
+
+function buildPrompt(existingTopics: string[]): string {
+  return [
+    "Sen Azerbaycan dilinde helpdesk (texniki destek) kursunun bir dersini izleyirsen.",
+    "Butun cavabin AZERBAYCAN dilinde olmalidir.",
+    "",
+    "QAYDA: Yalniz bu videoda hekiketen gosterilen ve danisilan seyleri yaz.",
+    "Videoda olmayan hec bir melumat elave etme. Emin olmadigin seyi yazma.",
+    "",
+    "Asagidakilari hazirla:",
+    "1. title — dersin qisa basligi.",
+    "2. summary — dersin 3-6 cumlelik xulasesi.",
+    "3. transcript — danisigin tam metni, her paraqrafin evvelinde [mm:ss] vaxt damgasi ile.",
+    "4. duration_seconds — videonun tam uzunlugu saniye ile.",
+    "5. concepts — bu dersde oyrenilen ayri-ayri seyler (meselen 'USB 3.0 portu').",
+    "   Her biri ucun: name, topic, description, timestamp_seconds (ilk izah olundugu an).",
+    `   topic ucun evvelce bu siyahidan uygun olani sec: ${existingTopics.join(", ")}.`,
+    "   Uygun yoxdursa yeni, qisa bir movzu adi yaz.",
+    "6. frames — videoda gosterilen her vacib gorunt ucun bir yazi:",
+    "   kabeller, portlar, konnektorlar, reng kodlari, model/versiya etiketleri, ekran goruntuleri.",
+    "   Her biri ucun: timestamp_seconds (gorunt en aydin gorunduyu an),",
+    "   caption (sekilde ne gorunur), concept_name (hansi anlayisa aiddir).",
+    "   Dersin yuklulugune gore 10-40 arasi olsun.",
+  ].join("\n");
+}
+
+/** Bolum 6.2 addim 3: Gemini cagirisi #1 — tehlil. */
+export async function POST(
+  _request: Request,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  const admin = await requireAdmin();
+  if (!admin.ok) {
+    return NextResponse.json({ error: az.errors.notAllowed }, { status: admin.status });
+  }
+
+  const { id } = await params;
+  const supabase = await getServerSupabase();
+
+  const { data: lesson } = await supabase
+    .from("lessons")
+    .select("id, gemini_file_uri, upload_mime_type, gemini_file_expires_at")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (!lesson?.gemini_file_uri) {
+    return NextResponse.json({ error: az.errors.notFound }, { status: 404 });
+  }
+
+  if (lesson.gemini_file_expires_at && new Date(lesson.gemini_file_expires_at) < new Date()) {
+    return NextResponse.json({ error: az.errors.videoExpired }, { status: 410 });
+  }
+
+  await supabase.from("lessons").update({ status: "analyzing" }).eq("id", id);
+
+  const { data: topicRows } = await supabase.from("topics").select("name");
+  const existingTopics = (topicRows ?? []).map((t) => t.name as string);
+
+  let analysis: z.infer<typeof analysisSchema>;
+  try {
+    const raw = await generateJson({
+      parts: [
+        {
+          fileData: {
+            mimeType: lesson.upload_mime_type ?? "video/mp4",
+            fileUri: lesson.gemini_file_uri,
+          },
+        },
+        { text: buildPrompt(existingTopics) },
+      ],
+      responseSchema,
+    });
+
+    const parsed = analysisSchema.safeParse(raw);
+    if (!parsed.success) {
+      throw new GeminiError("Tehlil neticesi gozlenilen formatda deyil", 502);
+    }
+    analysis = parsed.data;
+  } catch (err) {
+    const limitHit = err instanceof GeminiError && err.status === 429;
+    const message = limitHit ? az.errors.geminiLimit : az.common.error;
+
+    await supabase.from("gemini_usage").insert({ kind: "analyze", lesson_id: id, ok: false });
+    await supabase
+      .from("lessons")
+      .update({ status: "failed", failed_step: "analyze", error_message: message })
+      .eq("id", id);
+
+    return NextResponse.json({ error: message }, { status: limitHit ? 429 : 502 });
+  }
+
+  // --- Movzular: var olani tap, olmayani elave et -------------------------
+  const wantedTopics = [...new Set(analysis.concepts.map((c) => c.topic.trim()))];
+  await supabase
+    .from("topics")
+    .upsert(wantedTopics.map((name) => ({ name })), { onConflict: "name", ignoreDuplicates: true });
+
+  const { data: allTopics } = await supabase.from("topics").select("id, name");
+  const topicIdByName = new Map((allTopics ?? []).map((t) => [t.name as string, t.id as string]));
+
+  // --- Anlayislar ---------------------------------------------------------
+  await supabase.from("concepts").delete().eq("lesson_id", id);
+
+  const { data: insertedConcepts } = await supabase
+    .from("concepts")
+    .insert(
+      analysis.concepts.map((c) => ({
+        lesson_id: id,
+        topic_id: topicIdByName.get(c.topic.trim()) ?? null,
+        name: c.name,
+        description: c.description,
+        timestamp_seconds: c.timestamp_seconds,
+      })),
+    )
+    .select("id, name");
+
+  const conceptIdByName = new Map(
+    (insertedConcepts ?? []).map((c) => [c.name as string, c.id as string]),
+  );
+
+  // --- Kareler (sekil yolu Faz 3-de dolacaq) ------------------------------
+  await supabase.from("frames").delete().eq("lesson_id", id);
+
+  if (analysis.frames.length > 0) {
+    await supabase.from("frames").insert(
+      analysis.frames.map((f) => ({
+        lesson_id: id,
+        concept_id: conceptIdByName.get(f.concept_name) ?? null,
+        timestamp_seconds: f.timestamp_seconds,
+        caption: f.caption,
+      })),
+    );
+  }
+
+  await supabase
+    .from("lessons")
+    .update({
+      title: analysis.title,
+      summary: analysis.summary,
+      transcript: analysis.transcript,
+      duration_seconds: analysis.duration_seconds,
+      status: "capturing_frames",
+      failed_step: null,
+      error_message: null,
+    })
+    .eq("id", id);
+
+  await supabase.from("gemini_usage").insert({ kind: "analyze", lesson_id: id, ok: true });
+
+  return NextResponse.json({
+    conceptCount: analysis.concepts.length,
+    frameCount: analysis.frames.length,
+  });
+}

@@ -156,6 +156,20 @@ export const az = {
     logout: "Çıx",
   },
 
+  pipeline: {
+    lesson: "Dərs",
+    uploading: "Video yüklənir",
+    finalizing: "Yükləmə tamamlanır",
+    processing: "Video hazırlanır",
+    analyzing: "Təhlil olunur",
+    done: "Hazırdır",
+    error: "Alınmadı",
+    cancel: "Dayandır",
+    openLesson: "Dərsə bax",
+    keepOpen: "Bu səhifəni bağlamayın — emal davam edir.",
+    busy: "Hazırda başqa dərs emal olunur.",
+  },
+
   errors: {
     geminiLimit: "Gemini limiti dolub. Bir neçə dəqiqədən sonra yenidən cəhd edin.",
     uploadFailed: "Video yüklənmədi. Yenidən cəhd edin.",

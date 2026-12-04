@@ -67,6 +67,33 @@ yüklendiğinde test edilecek; çalışmazsa model adı değiştirilir.
 
 **Not:** API anahtarları artık `AIza...` yerine `AQ....` biçiminde geliyor.
 
+## Video yukleme yolu (olculerek secildi)
+
+Plan Bolum 6.2 iki yol birakmisti; hangisinin gectigi gercek isteklerle olculdu
+(2026-12-04, canli site uzerinden):
+
+| Deneme | Sonuc |
+|---|---|
+| Tarayicidan Google'a parca gondermek (`upload`) | **Calisiyor** — 8 MB, ~1 sn, CORS acik |
+| Parca boyutu 8 MB'in kati degilse | Reddediliyor: "not a multiple of the 8388608 byte chunk granularity" |
+| Tarayicidan `upload, finalize` | **Engelli** — Google bu komutta `Access-Control-Allow-Origin` dondurmuyor |
+| Tarayicidan `finalize` (tek basina) | CORS acik, ama son parca gonderilemedigi icin ise yaramiyor |
+| Sunucudan `upload, finalize` | **Calisiyor** — dosya olusuyor, `state: PROCESSING` |
+
+Bu yuzden **karma yol** secildi:
+
+1. Sunucu Gemini'de resumable oturum acar (API anahtari sunucuda kalir).
+   Donen adreste API anahtari yoktur, sadece `upload_id` — dogrulandi.
+2. Tarayici tam 8 MB'lik parcalari **dogrudan Google'a** gonderir.
+   Bant genisligi Vercel'den gecmez, ilerleme cubugu gercek yuzdeyi gosterir (XHR).
+3. Geriye kalan 8 MB'tan kucuk son parca Supabase Storage'daki private `uploads`
+   kovasina konur; sunucu onu okuyup `upload, finalize` ile gonderir ve hemen siler.
+   Vercel'in 4.5 MB istek govdesi siniri boylece asilmaz.
+
+Son parca neden dogrudan gonderilemiyor: Google son olmayan her parcanin 8 MB'in
+kati olmasini sart kosuyor, son parca ise `finalize` istiyor ve o komut tarayiciya
+kapali. Ikisi birlikte dogrudan yuklemeyi imkansiz kiliyor.
+
 ## Durum
 
 ### Faz 1 - bitti
