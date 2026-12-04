@@ -7,12 +7,14 @@ import { az } from "@/lib/i18n/az";
 const notoSans = Noto_Sans({
   variable: "--font-noto-sans",
   subsets: ["latin", "latin-ext"],
+  style: ["normal"],
   display: "swap",
 });
 
 const notoSerif = Noto_Serif({
   variable: "--font-noto-serif",
   subsets: ["latin", "latin-ext"],
+  style: ["normal"],
   display: "swap",
 });
 
