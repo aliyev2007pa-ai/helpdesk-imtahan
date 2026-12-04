@@ -22,7 +22,7 @@ export default function RegisterPage() {
     setPending(true);
 
     const form = new FormData(event.currentTarget);
-    const email = String(form.get("email") ?? "");
+    const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
 
     try {
@@ -81,6 +81,10 @@ export default function RegisterPage() {
           name="email"
           type="email"
           autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="email"
           disabled={pending}
         />
         <Field

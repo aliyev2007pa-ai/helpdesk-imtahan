@@ -5,7 +5,9 @@ import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { az } from "@/lib/i18n/az";
 
 const bodySchema = z.object({
-  email: z.email(az.auth.emailInvalid).max(200),
+  // Telefon klaviaturasi coxu zaman sona bosluq elave edir — kirpmasaq
+  // e-poct yararsiz sayilir ve istifadeci sebebini bilmir.
+  email: z.string().trim().pipe(z.email(az.auth.emailInvalid).max(200)),
   password: z.string().min(1).max(200),
 });
 
@@ -27,7 +29,12 @@ export async function POST(request: Request) {
 
   const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) {
-    return NextResponse.json({ error: az.auth.wrongCredentials }, { status: 400 });
+    // Yazilisin ozu sehvdirse bunu demek hesab axtarisina yol vermir.
+    const emailBroken = parsed.error.issues.some((i) => i.path[0] === "email");
+    return NextResponse.json(
+      { error: emailBroken ? az.auth.emailInvalid : az.auth.wrongCredentials },
+      { status: 400 },
+    );
   }
 
   const supabase = await getServerSupabase();

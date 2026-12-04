@@ -36,6 +36,10 @@ export function Field({
   autoComplete,
   minLength,
   disabled,
+  autoCapitalize,
+  autoCorrect,
+  spellCheck,
+  inputMode,
 }: {
   label: string;
   name: string;
@@ -43,6 +47,10 @@ export function Field({
   autoComplete?: string;
   minLength?: number;
   disabled?: boolean;
+  autoCapitalize?: "none" | "sentences";
+  autoCorrect?: "on" | "off";
+  spellCheck?: boolean;
+  inputMode?: "email" | "text";
 }) {
   return (
     <label className="block mb-3">
@@ -53,6 +61,10 @@ export function Field({
         autoComplete={autoComplete}
         minLength={minLength}
         disabled={disabled}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={autoCorrect}
+        spellCheck={spellCheck}
+        inputMode={inputMode}
         required
         className="w-full h-12 px-3 rounded-card border border-line bg-cream text-ink disabled:opacity-60"
       />

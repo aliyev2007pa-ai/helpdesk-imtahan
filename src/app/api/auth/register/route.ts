@@ -7,7 +7,7 @@ import { az } from "@/lib/i18n/az";
 
 const bodySchema = z.object({
   name: z.string().trim().min(1, az.auth.nameRequired).max(80),
-  email: z.email(az.auth.emailInvalid).max(200),
+  email: z.string().trim().pipe(z.email(az.auth.emailInvalid).max(200)),
   password: z.string().min(8, az.auth.passwordTooShort).max(200),
 });
 

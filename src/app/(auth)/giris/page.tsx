@@ -27,7 +27,7 @@ export default function LoginPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: String(form.get("email") ?? ""),
+          email: String(form.get("email") ?? "").trim(),
           password: String(form.get("password") ?? ""),
         }),
       });
@@ -64,6 +64,10 @@ export default function LoginPage() {
           name="email"
           type="email"
           autoComplete="email"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="email"
           disabled={pending}
         />
         <Field
