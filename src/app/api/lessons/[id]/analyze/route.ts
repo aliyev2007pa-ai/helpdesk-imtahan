@@ -149,8 +149,20 @@ export async function POST(
     }
     analysis = parsed.data;
   } catch (err) {
+    // Texniki sebebi mutleq jurnala yaziriq: onsuz nasazligi tapmaq mumkun deyil.
+    console.error("[analyze] lesson=%s xeta=%s", id, err instanceof Error ? err.message : err);
+
     const limitHit = err instanceof GeminiError && err.status === 429;
-    const message = limitHit ? az.errors.geminiLimit : az.common.error;
+    const unreadable =
+      err instanceof GeminiError &&
+      err.status === 400 &&
+      /unable to process input|corrupt|malformed/i.test(err.message);
+
+    const message = limitHit
+      ? az.errors.geminiLimit
+      : unreadable
+        ? az.errors.videoUnreadable
+        : az.common.error;
 
     await supabase.from("gemini_usage").insert({ kind: "analyze", lesson_id: id, ok: false });
     await supabase
@@ -158,7 +170,10 @@ export async function POST(
       .update({ status: "failed", failed_step: "analyze", error_message: message })
       .eq("id", id);
 
-    return NextResponse.json({ error: message }, { status: limitHit ? 429 : 502 });
+    return NextResponse.json(
+      { error: message },
+      { status: limitHit ? 429 : unreadable ? 422 : 502 },
+    );
   }
 
   // --- Movzular: var olani tap, olmayani elave et -------------------------

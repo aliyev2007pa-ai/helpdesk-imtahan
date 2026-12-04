@@ -177,6 +177,8 @@ export const az = {
     geminiLimit: "Gemini limiti dolub. Bir neçə dəqiqədən sonra yenidən cəhd edin.",
     uploadFailed: "Video yüklənmədi. Yenidən cəhd edin.",
     videoExpired: "Video müddəti bitdi. Eyni videonu yenidən seçin.",
+    videoUnreadable:
+      "Videonun formatı açıla bilmədi. Dərsi MP4 formatında yükləyin.",
     notAllowed: "Bu əməliyyat üçün icazəniz yoxdur.",
     notFound: "Tapılmadı.",
   },
