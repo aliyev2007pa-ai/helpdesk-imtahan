@@ -152,28 +152,33 @@ export async function POST(
     // Texniki sebebi mutleq jurnala yaziriq: onsuz nasazligi tapmaq mumkun deyil.
     console.error("[analyze] lesson=%s xeta=%s", id, err instanceof Error ? err.message : err);
 
-    const limitHit = err instanceof GeminiError && err.status === 429;
+    const status = err instanceof GeminiError ? err.status : 500;
     const unreadable =
       err instanceof GeminiError &&
-      err.status === 400 &&
+      status === 400 &&
       /unable to process input|corrupt|malformed/i.test(err.message);
 
-    const message = limitHit
-      ? az.errors.geminiLimit
-      : unreadable
-        ? az.errors.videoUnreadable
-        : az.common.error;
+    // 429 ve 5xx kecicidir: pulsuz katman mesgul olanda eyni istek bir
+    // azdan ise dusur. Belede dersi "alinmadi" etmirik — brauzer yeniden
+    // cehd edecek, video Google-da 48 saat qalir.
+    const retryable = !unreadable && (status === 429 || status >= 500);
 
     await supabase.from("gemini_usage").insert({ kind: "analyze", lesson_id: id, ok: false });
+
+    if (retryable) {
+      return NextResponse.json(
+        { error: az.errors.geminiBusy, retryable: true },
+        { status: 503 },
+      );
+    }
+
+    const message = unreadable ? az.errors.videoUnreadable : az.common.error;
     await supabase
       .from("lessons")
       .update({ status: "failed", failed_step: "analyze", error_message: message })
       .eq("id", id);
 
-    return NextResponse.json(
-      { error: message },
-      { status: limitHit ? 429 : unreadable ? 422 : 502 },
-    );
+    return NextResponse.json({ error: message }, { status: unreadable ? 422 : 502 });
   }
 
   // --- Movzular: var olani tap, olmayani elave et -------------------------

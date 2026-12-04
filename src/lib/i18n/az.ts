@@ -74,6 +74,9 @@ export const az = {
     chooseFile: "Fayl seç",
     noFileChosen: "Fayl seçilməyib",
     notVideo: "Seçilən fayl video deyil. Dərsin video faylını seçin.",
+    retryAnalyze: "Təhlili yenidən başlat",
+    retryAnalyzeHint:
+      "Video Google-da saxlanılır. Yenidən yükləməyə ehtiyac yoxdur — yalnız təhlili yenidən başladın.",
     uploadTitle: "Yeni dərs yüklə",
     startUpload: "Yüklə və təhlil et",
     questionCount: "sual",
@@ -166,6 +169,7 @@ export const az = {
     finalizing: "Yükləmə tamamlanır",
     processing: "Video hazırlanır",
     analyzing: "Təhlil olunur",
+    retrying: "Gemini məşğuldur, yenidən cəhd edilir",
     done: "Hazırdır",
     error: "Alınmadı",
     cancel: "Dayandır",
@@ -176,6 +180,7 @@ export const az = {
 
   errors: {
     geminiLimit: "Gemini limiti dolub. Bir neçə dəqiqədən sonra yenidən cəhd edin.",
+    geminiBusy: "Gemini hazırda məşğuldur.",
     uploadFailed: "Video yüklənmədi. Yenidən cəhd edin.",
     videoExpired: "Video müddəti bitdi. Eyni videonu yenidən seçin.",
     videoUnreadable:

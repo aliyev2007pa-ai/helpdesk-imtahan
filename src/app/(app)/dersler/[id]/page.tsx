@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { Card, PageTitle } from "@/components/ui";
 import { LessonStatusRefresher } from "@/components/LessonStatusRefresher";
+import { RetryAnalyzeButton } from "@/components/RetryAnalyzeButton";
 import { az } from "@/lib/i18n/az";
 
 type Status = keyof typeof az.lessons.status;
@@ -18,7 +19,9 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
 
   const { data: lesson } = await supabase
     .from("lessons")
-    .select("id, lesson_number, title, summary, transcript, duration_seconds, status, error_message")
+    .select(
+      "id, lesson_number, title, summary, transcript, duration_seconds, status, error_message, failed_step, gemini_file_expires_at",
+    )
     .eq("id", id)
     .maybeSingle();
 
@@ -26,6 +29,14 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
 
   const status = lesson.status as Status;
   const working = status !== "ready" && status !== "failed";
+
+  // Video Google-da 48 saat qalir: muddet bitmeyibse tehlili yeniden
+  // islede bilerik, butun faylı yeniden yuklemeden.
+  const fileAlive =
+    !!lesson.gemini_file_expires_at &&
+    new Date(lesson.gemini_file_expires_at as string) > new Date();
+  const canRetryAnalyze =
+    fileAlive && (status === "failed" ? lesson.failed_step === "analyze" : status === "analyzing");
 
   const [{ data: concepts }, { count: frameCount }] = await Promise.all([
     supabase
@@ -63,6 +74,13 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
 
       {status === "failed" && lesson.error_message ? (
         <Card className="border-rust text-sm text-rust">{lesson.error_message}</Card>
+      ) : null}
+
+      {canRetryAnalyze ? (
+        <Card className="space-y-2">
+          <p className="text-sm text-ink-soft">{az.lessons.retryAnalyzeHint}</p>
+          <RetryAnalyzeButton lessonId={lesson.id} />
+        </Card>
       ) : null}
 
       {lesson.summary ? (

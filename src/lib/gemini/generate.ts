@@ -4,13 +4,22 @@ import { GeminiError } from "@/lib/gemini/files";
 
 const BASE = "https://generativelanguage.googleapis.com";
 
+/**
+ * Bir cagirisa verilen vaxt. Vercel-in 300 saniyelik heddinden xeyli
+ * asagidir: Gemini mesgul olanda cavabi dakikalarla gozletmeyin menasi
+ * yoxdur, daha yaxsisi tez imtina edib sonra yeniden cehd etmekdir.
+ */
+const CALL_TIMEOUT_MS = 110_000;
+
 export type GeminiPart =
   | { text: string }
   | { fileData: { mimeType: string; fileUri: string } };
 
 /**
- * Bolum 6.7: 429-da ustel gozleme ile en cox 3 cehd.
- * Cavab her zaman JSON kimi istenir (structured output).
+ * Olculdu (04.12.2026): eyni video ucun eyni istek bezen 44 saniyede
+ * cavab verir, bezen 503 "high demand" qaytarir — istekle deyil, pulsuz
+ * katmanin yuku ile baglidir. Ona gore burada dovre yoxdur: bir cehd
+ * edilir, yeniden cehdi brauzer idare edir (orada Vercel vaxt heddi yoxdur).
  */
 export async function generateJson(opts: {
   parts: GeminiPart[];
@@ -27,60 +36,50 @@ export async function generateJson(opts: {
     },
   };
 
-  let lastError: GeminiError | null = null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
 
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await sleep(2000 * 2 ** (attempt - 1));
-
-    const res = await fetch(
-      `${BASE}/v1beta/models/${env.GEMINI_MODEL}:generateContent`,
-      {
-        method: "POST",
-        headers: {
-          "x-goog-api-key": env.GEMINI_API_KEY,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/v1beta/models/${env.GEMINI_MODEL}:generateContent`, {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": env.GEMINI_API_KEY,
+        "Content-Type": "application/json",
       },
-    );
-
-    if (res.status === 429 || res.status >= 500) {
-      lastError = new GeminiError(`Gemini ${res.status}`, res.status);
-      continue;
-    }
-
-    if (!res.ok) {
-      const detail = await res.text();
-      throw new GeminiError(`Gemini ${res.status}: ${detail.slice(0, 200)}`, res.status);
-    }
-
-    const data = (await res.json()) as {
-      candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-    };
-
-    const candidate = data.candidates?.[0];
-    const text = candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
-
-    if (!text.trim()) {
-      lastError = new GeminiError(
-        `Gemini bos cavab verdi (finishReason: ${candidate?.finishReason ?? "bilinmir"})`,
-        502,
-      );
-      continue;
-    }
-
-    try {
-      return JSON.parse(text);
-    } catch {
-      // Bozuk JSON: bir defe de olsa yeniden isteyirik (Bolum 6.7).
-      lastError = new GeminiError("Gemini duzgun JSON qaytarmadi", 502);
-      continue;
-    }
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    // Vaxt bitdi ve ya sebeke xetasi — ikisi de yeniden cehde deyer.
+    const aborted = err instanceof Error && err.name === "AbortError";
+    throw new GeminiError(aborted ? "Gemini vaxtinda cavab vermedi" : "Gemini-ye catmaq olmadi", 503);
+  } finally {
+    clearTimeout(timer);
   }
 
-  throw lastError ?? new GeminiError("Gemini cavab vermedi", 502);
-}
+  if (!res.ok) {
+    const detail = await res.text().catch(() => "");
+    throw new GeminiError(`Gemini ${res.status}: ${detail.slice(0, 200)}`, res.status);
+  }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+  const data = (await res.json()) as {
+    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
+  };
+
+  const candidate = data.candidates?.[0];
+  const text = candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
+
+  if (!text.trim()) {
+    throw new GeminiError(
+      `Gemini bos cavab verdi (finishReason: ${candidate?.finishReason ?? "bilinmir"})`,
+      503,
+    );
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new GeminiError("Gemini duzgun JSON qaytarmadi", 503);
+  }
 }
