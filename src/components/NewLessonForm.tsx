@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { usePipeline } from "@/components/pipeline/PipelineProvider";
 import { Card } from "@/components/ui";
 import { az } from "@/lib/i18n/az";
+import { videoMimeType } from "@/lib/upload/video-upload";
 
 export function NewLessonForm() {
   const router = useRouter();
@@ -92,10 +93,21 @@ export function NewLessonForm() {
           <label
             className={`flex items-center gap-3 ${disabled ? "opacity-60" : "cursor-pointer"}`}
           >
+            {/* Qeyd: accept="video/*" Android-de yalniz Qalereyani acir,
+                telefona endirilmis fayllar gorunmur. Ona gore suzgec yoxdur;
+                faylin video oldugunu ozumuz yoxlayiriq. */}
             <input
               type="file"
-              accept="video/*"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => {
+                const picked = e.target.files?.[0] ?? null;
+                if (picked && !videoMimeType(picked)) {
+                  setError(az.lessons.notVideo);
+                  setFile(null);
+                  return;
+                }
+                setError(null);
+                setFile(picked);
+              }}
               disabled={disabled}
               className="sr-only"
             />

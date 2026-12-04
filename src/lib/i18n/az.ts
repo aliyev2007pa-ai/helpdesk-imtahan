@@ -73,6 +73,7 @@ export const az = {
     selectVideo: "Video seç",
     chooseFile: "Fayl seç",
     noFileChosen: "Fayl seçilməyib",
+    notVideo: "Seçilən fayl video deyil. Dərsin video faylını seçin.",
     uploadTitle: "Yeni dərs yüklə",
     startUpload: "Yüklə və təhlil et",
     questionCount: "sual",

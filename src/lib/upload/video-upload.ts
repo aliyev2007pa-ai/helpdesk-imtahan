@@ -1,5 +1,29 @@
 import { getBrowserSupabase } from "@/lib/supabase/browser";
 
+const EXTENSION_MIME: Record<string, string> = {
+  mp4: "video/mp4",
+  m4v: "video/mp4",
+  mov: "video/quicktime",
+  avi: "video/avi",
+  mkv: "video/x-matroska",
+  webm: "video/webm",
+  mpeg: "video/mpeg",
+  mpg: "video/mpeg",
+  wmv: "video/wmv",
+  "3gp": "video/3gpp",
+};
+
+/**
+ * Faylin video mime tipini qaytarir, tapa bilmese null.
+ * Bezi Android fayl seciciler type sahesini bos ve ya
+ * "application/octet-stream" kimi verir — onda uzantiya baxiriq.
+ */
+export function videoMimeType(file: File): string | null {
+  if (/^video\//i.test(file.type)) return file.type.toLowerCase();
+  const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return EXTENSION_MIME[ext] ?? null;
+}
+
 export type UploadPhase = "session" | "uploading" | "finalizing" | "processing";
 
 export type UploadProgress = {
@@ -37,7 +61,10 @@ export async function uploadVideo(opts: {
   const sessionRes = await fetch(`/api/lessons/${lessonId}/upload-session`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ sizeBytes: file.size, mimeType: file.type || "video/mp4" }),
+    body: JSON.stringify({
+      sizeBytes: file.size,
+      mimeType: videoMimeType(file) ?? "video/mp4",
+    }),
     signal,
   });
   if (!sessionRes.ok) throw new UploadError(await readError(sessionRes));
