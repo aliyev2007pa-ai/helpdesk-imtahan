@@ -211,12 +211,39 @@ devrede degildi.
 Yaklasik toplam: **44 dakikalik ders ~5 dakika**, 20-30 dakikalik ders
 ~3 dakika. 503'ler degiskenlik katar.
 
+### Yarim transkripti kaldigi yerden surdurme
+
+Zincir koparsa tek yol "Təhlili yenidən başlat" idi: o analyze-i yeniden
+isler ve hazir dilimleri siler — 44 dakikalik derste ~5 dakika ve ~6
+Gemini cagrisi bosa gider.
+
+Ders sayfasinda artik ayri bir dugme var: **"Mətni qaldığı yerdən davam
+etdir"**. Transkript ucunu index vermeden cagirir; server ilk eksik dilimi
+kendi bulup zinciri oradan surdurur. Sadece eksikler uretilir.
+
+Dugme yalnizca zincir gercekten durdugunda gorunur:
+- ders `failed` ise hemen,
+- ya da son dilimin uzerinden 8 dakika gectiyse.
+
+Saglam calisan zincir sirasinda gorunmez, boylece ikinci bir zincir
+baslamaz. Admin elle surdururse ders yeniden "isliyor" gorunur
+(`failed_step` ve `error_message` temizlenir).
+
+### RECITATION: Gemini bazen metni vermeyi reddediyor
+
+Olculdu (05.12.2026): ayni dilim icin Gemini bazen bos cavap ve
+`finishReason: RECITATION` dondurur — uzun soze-soz metni "ezberden
+aktarma" sayiyor. Ayni dilim ayni gun iki kez **basariyla** cikarilmisti,
+yani kalici bir engel degil, kaypak bir filtre.
+
+Ayni istegi ayni ayarla tekrarlamak ayni sonucu veriyor. Bu yuzden her
+yeniden denemede **temperatur yukseltiliyor** (0.2'den baslayip her
+cehdde +0.15, en cok 0.9): farkli ornekleme yolu filtreyi genelde geciyor.
+Ust sinir 0.9'da tutuldu ki model metin uydurmaya baslamasin.
+
 Kalanlar:
 - Analiz bitince ders `capturing_frames` durumunda kaliyor; kare kesme ve
   soru uretimi Faz 3'un isi
-- Zincir koparsa "Təhlili yenidən başlat" dersi **bastan** isler (analyze
-  dilimleri siliyor). Yarim kalan transkripti kaldigi yerden surdurme yolu
-  henuz yok.
 - Transkript surerken ders durumu `analyzing` kaliyor, arayuzde
   "Təhlil olunur" yaziyor. Ayri bir durum yok.
 - AVI dersler icin cevirici (planda yok, kullanicinin icerigi icin gerekli)

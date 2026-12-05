@@ -29,6 +29,14 @@ export async function generateJson(opts: {
   parts: GeminiPart[];
   responseSchema: unknown;
   maxOutputTokens?: number;
+  /**
+   * Olculdu (05.12.2026): Gemini eyni transkript istegini bezen
+   * `finishReason: RECITATION` ile bos qaytarir — uzun soze-soz metni
+   * "ezberden aktarma" sayir. Eyni istegi eyni ayarla tekrarlamaq eyni
+   * neticeni verir, ona gore yeniden cehdlerde temperatur qaldirilir:
+   * fergli ornekleme yolu filtri adeten kecir.
+   */
+  temperature?: number;
 }): Promise<unknown> {
   const body = {
     contents: [{ role: "user", parts: opts.parts }],
@@ -36,7 +44,7 @@ export async function generateJson(opts: {
       responseMimeType: "application/json",
       responseSchema: opts.responseSchema,
       maxOutputTokens: opts.maxOutputTokens ?? 32768,
-      temperature: 0.2,
+      temperature: opts.temperature ?? 0.2,
     },
   };
 
@@ -75,10 +83,8 @@ export async function generateJson(opts: {
   const text = candidate?.content?.parts?.map((p) => p.text ?? "").join("") ?? "";
 
   if (!text.trim()) {
-    throw new GeminiError(
-      `Gemini bos cavab verdi (finishReason: ${candidate?.finishReason ?? "bilinmir"})`,
-      503,
-    );
+    const reason = candidate?.finishReason ?? "bilinmir";
+    throw new GeminiError(`Gemini bos cavab verdi (finishReason: ${reason})`, 503);
   }
 
   try {

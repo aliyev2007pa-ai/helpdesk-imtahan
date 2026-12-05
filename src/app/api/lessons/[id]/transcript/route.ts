@@ -201,6 +201,11 @@ export async function POST(
           { text: buildPrompt(startSeconds, endSeconds) },
         ],
         responseSchema,
+        // Her yeniden cehdde ornekleme yolu deyisir. Sebeb: RECITATION
+        // filtri eyni istek-eyni ayar ucun eyni neticeni verir, deyisen
+        // temperatur ise onu adeten kecir. Hed 0.9-da saxlanilir ki,
+        // metn uydurmaga baslamasin.
+        temperature: Math.min(0.2 + (attempt - 1) * 0.15, 0.9),
       });
 
       const parsed = textSchema.safeParse(result);
