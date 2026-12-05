@@ -171,6 +171,15 @@ export async function POST(
     return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
   }
 
+  // Admin duymeye basib elle davam etdirirse, ders yeniden "isleyir"
+  // gorunmelidir — yoxsa sehifede hele de "Alınmadı" yazir.
+  if (!isInternal) {
+    await supabase
+      .from("lessons")
+      .update({ status: "analyzing", failed_step: null, error_message: null })
+      .eq("id", id);
+  }
+
   // Cavabi derhal veririk; is arxada davam edir.
   after(async () => {
     const startSeconds = index * SEGMENT_SECONDS;

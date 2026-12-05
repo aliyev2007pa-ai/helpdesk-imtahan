@@ -75,6 +75,10 @@ export const az = {
     noFileChosen: "Fayl seçilməyib",
     notVideo: "Seçilən fayl video deyil. Dərsin video faylını seçin.",
     retryAnalyze: "Təhlili yenidən başlat",
+    resumeTranscript: "Mətni qaldığı yerdən davam etdir",
+    resumeTranscriptHint:
+      "Mətnin bir hissəsi artıq hazırdır. Hamısını yenidən etmək lazım deyil — yalnız çatışmayan hissələr çıxarılacaq.",
+    resumeProgress: "hissədən",
     retryAnalyzeHint:
       "Video Google-da saxlanılır. Yenidən yükləməyə ehtiyac yoxdur — yalnız təhlili yenidən başladın.",
     uploadTitle: "Yeni dərs yüklə",
