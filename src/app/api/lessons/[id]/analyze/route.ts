@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
-import { underDailyLimit } from "@/lib/gemini/quota";
+import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
 import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
@@ -123,7 +123,7 @@ export async function POST(
   }
 
   // Plan Bolum 6.7: gunluk cagiri hedi — sehv bir dovre kotani yandirmasin.
-  if (!(await underDailyLimit(supabase))) {
+  if (!(await underDailyLimit())) {
     return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
   }
 
@@ -167,7 +167,7 @@ export async function POST(
     // cehd edecek, video Google-da 48 saat qalir.
     const retryable = !unreadable && (status === 429 || status >= 500);
 
-    await supabase.from("gemini_usage").insert({ kind: "analyze", lesson_id: id, ok: false });
+    await recordGeminiUsage("analyze", id, false);
 
     if (retryable) {
       return NextResponse.json(
@@ -247,7 +247,7 @@ export async function POST(
     })
     .eq("id", id);
 
-  await supabase.from("gemini_usage").insert({ kind: "analyze", lesson_id: id, ok: true });
+  await recordGeminiUsage("analyze", id, true);
 
   return NextResponse.json({
     conceptCount: analysis.concepts.length,

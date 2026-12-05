@@ -4,7 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
-import { underDailyLimit } from "@/lib/gemini/quota";
+import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
 import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
@@ -88,7 +88,7 @@ export async function POST(
   }
 
   // Plan Bolum 6.7: gunluk cagiri hedi — sehv bir dovre kotani yandirmasin.
-  if (!(await underDailyLimit(supabase))) {
+  if (!(await underDailyLimit())) {
     return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
   }
 
@@ -128,7 +128,7 @@ export async function POST(
       },
       { onConflict: "lesson_id,idx" },
     );
-    await supabase.from("gemini_usage").insert({ kind: "transcript", lesson_id: id, ok: true });
+    await recordGeminiUsage("transcript", id, true);
   } catch (err) {
     console.error("[transcript] lesson=%s dilim=%d xeta=%s", id, index,
       err instanceof Error ? err.message : err);
@@ -136,7 +136,7 @@ export async function POST(
     const status = err instanceof GeminiError ? err.status : 500;
     const retryable = status === 429 || status >= 500;
 
-    await supabase.from("gemini_usage").insert({ kind: "transcript", lesson_id: id, ok: false });
+    await recordGeminiUsage("transcript", id, false);
 
     if (retryable) {
       return NextResponse.json({ error: az.errors.geminiBusy, retryable: true }, { status: 503 });

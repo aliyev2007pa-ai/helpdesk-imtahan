@@ -61,6 +61,41 @@ async function callWithRetry(opts: {
   }
 }
 
+
+/**
+ * Telefonda ekran sonende brauzer sekmesini dondurur ve emal dayanir.
+ * Wake Lock emal boyu ekrani oyaq saxlayir; destklenmirse sade sekilde
+ * yoxa cixir (is yene isleyir, sadece ekran sonerse dayanar).
+ */
+async function keepScreenAwake(): Promise<() => void> {
+  type Sentinel = { release: () => Promise<void> };
+  const api = (navigator as unknown as {
+    wakeLock?: { request: (type: "screen") => Promise<Sentinel> };
+  }).wakeLock;
+  if (!api) return () => {};
+
+  let sentinel: Sentinel | null = null;
+  const acquire = async () => {
+    try {
+      sentinel = await api.request("screen");
+    } catch {
+      sentinel = null;
+    }
+  };
+  // Istifadeci bashqa tetbiqe kecib qayidanda kilid itir, geri alirig.
+  const onVisible = () => {
+    if (document.visibilityState === "visible") void acquire();
+  };
+
+  await acquire();
+  document.addEventListener("visibilitychange", onVisible);
+
+  return () => {
+    document.removeEventListener("visibilitychange", onVisible);
+    void sentinel?.release().catch(() => {});
+  };
+}
+
 /**
  * Dersin tehlili: evvel xulase/anlayislar/kadrlar, sonra transkript
  * dilimleri. Brauzerde isleyir — Vercel-in 300 saniyelik heddi burada
@@ -72,7 +107,20 @@ export async function runAnalysis(opts: {
   signal?: AbortSignal;
 }): Promise<void> {
   const { lessonId, onNote, signal } = opts;
+  const releaseWakeLock = await keepScreenAwake();
 
+  try {
+    await runSteps(lessonId, onNote, signal);
+  } finally {
+    releaseWakeLock();
+  }
+}
+
+async function runSteps(
+  lessonId: string,
+  onNote: (note: string) => void,
+  signal?: AbortSignal,
+): Promise<void> {
   onNote(az.pipeline.analyzing);
   await callWithRetry({
     url: `/api/lessons/${lessonId}/analyze`,
