@@ -6,6 +6,7 @@ import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
 import { env } from "@/lib/env";
+import { selfOrigin } from "@/lib/self-origin";
 import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
@@ -252,7 +253,7 @@ export async function POST(
 
   // Transkript zenciri serverde baslayir: brauzerin acig qalmasina
   // ehtiyac yoxdur, telefon baglansa da is davam edir.
-  const origin = new URL(request.url).origin;
+  const origin = selfOrigin(request);
   // Cavabi gozlemek SERTDIR: gozlemesek `after()` biten kimi Vercel
   // funksiyani dondurur ve istek hec vaxt yola dusmur. Transkript route-u
   // isi oz `after()` icinde gorur ve derhal cavab verir, ona gore bu

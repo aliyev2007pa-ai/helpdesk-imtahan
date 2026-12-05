@@ -1,10 +1,12 @@
 import { NextResponse, after } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
 import { env } from "@/lib/env";
+import { selfOrigin } from "@/lib/self-origin";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
 import { az } from "@/lib/i18n/az";
 
@@ -59,6 +61,22 @@ function buildPrompt(startSeconds: number, endSeconds: number): string {
 }
 
 /**
+ * Gizli acari sabit zamanda muqayise edir.
+ *
+ * `===` ilk ferqli herfde dayanir; nezeri olaraq cavab muddetinden
+ * acar herf-herf tapila biler. Sebeke gurultusu bunu praktikada cetin
+ * edir, amma dogru muqayise onsuz da ucuzdur.
+ */
+function matchesInternalKey(given: string | null): boolean {
+  if (!given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(env.INTERNAL_TASK_KEY);
+  // Uzunluqlar ferqlidirse timingSafeEqual atir; evvelce yoxlayiriq.
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+/**
  * Zencirin novbeti halqasini isledir.
  *
  * Cavabi MUTLEQ gozleyirik. Evvel `void fetch` idi: `after()` geri qayidan
@@ -109,8 +127,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const internalKey = request.headers.get("x-internal-key");
-  const isInternal =
-    !!internalKey && internalKey === env.INTERNAL_TASK_KEY;
+  const isInternal = matchesInternalKey(internalKey);
 
   if (!isInternal) {
     const admin = await requireAdmin();
@@ -165,7 +182,7 @@ export async function POST(
   }
 
   const attempt = parsedBody.data.attempt ?? 1;
-  const origin = new URL(request.url).origin;
+  const origin = selfOrigin(request);
 
   if (!(await underDailyLimit())) {
     return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
