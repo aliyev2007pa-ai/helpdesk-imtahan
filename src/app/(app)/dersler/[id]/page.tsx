@@ -36,7 +36,10 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
     !!lesson.gemini_file_expires_at &&
     new Date(lesson.gemini_file_expires_at as string) > new Date();
   const canRetryAnalyze =
-    fileAlive && (status === "failed" ? lesson.failed_step === "analyze" : status === "analyzing");
+    fileAlive &&
+    (status === "failed"
+      ? lesson.failed_step === "analyze" || lesson.failed_step === "transcript"
+      : status === "analyzing");
 
   const [{ data: concepts }, { count: frameCount }] = await Promise.all([
     supabase

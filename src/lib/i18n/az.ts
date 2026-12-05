@@ -170,6 +170,8 @@ export const az = {
     processing: "Video hazırlanır",
     analyzing: "Təhlil olunur",
     retrying: "Gemini məşğuldur, yenidən cəhd edilir",
+    transcribing: "Dərsin mətni çıxarılır",
+    cancelled: "ləğv edildi",
     done: "Hazırdır",
     error: "Alınmadı",
     cancel: "Dayandır",

@@ -13,7 +13,11 @@ const CALL_TIMEOUT_MS = 110_000;
 
 export type GeminiPart =
   | { text: string }
-  | { fileData: { mimeType: string; fileUri: string } };
+  | {
+      fileData: { mimeType: string; fileUri: string };
+      /** Videonun yalniz bir hissesini istemek ucun, meselen "600s". */
+      videoMetadata?: { startOffset: string; endOffset: string };
+    };
 
 /**
  * Olculdu (04.12.2026): eyni video ucun eyni istek bezen 44 saniyede

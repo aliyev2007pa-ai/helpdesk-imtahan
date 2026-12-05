@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { uploadVideo, UploadError } from "@/lib/upload/video-upload";
+import { runAnalysis } from "@/lib/pipeline/run-analysis";
 import { az } from "@/lib/i18n/az";
 
 export type JobPhase =
@@ -37,25 +38,6 @@ type PipelineValue = {
 };
 
 const PipelineContext = createContext<PipelineValue | null>(null);
-
-/** Gemini mesgul olanda nece defe yeniden cehd edilsin ve ara ne qeder. */
-const ANALYZE_ATTEMPTS = 10;
-const ANALYZE_WAIT_MS = 30_000;
-
-/** Legv edile bilen gozleme. */
-function wait(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    function onAbort() {
-      clearTimeout(timer);
-      reject(new UploadError("ləğv edildi"));
-    }
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 /**
  * Bolum 6.2: emal addimlarini brauzerde bu menecer yuruder. Kok layout-da
@@ -93,33 +75,12 @@ export function PipelineProvider({ children }: { children: ReactNode }) {
 
         setJob({ ...base, phase: "analyzing", percent: 100 });
 
-        // Olculdu: eyni istek bezen 44 saniyede ise dusur, bezen 503
-        // "high demand" qaytarir. Ona gore kecici xetada gozleyib
-        // yeniden cehd edirik — video Google-da 48 saat qalir.
-        for (let attempt = 1; ; attempt++) {
-          const res = await fetch(`/api/lessons/${input.lessonId}/analyze`, {
-            method: "POST",
-            signal: controller.signal,
-          });
-
-          if (res.ok) break;
-
-          const data = (await res.json().catch(() => null)) as
-            | { error?: string; retryable?: boolean }
-            | null;
-
-          if (!data?.retryable || attempt >= ANALYZE_ATTEMPTS) {
-            throw new UploadError(data?.error ?? az.common.error);
-          }
-
-          setJob({
-            ...base,
-            phase: "analyzing",
-            percent: 100,
-            message: `${az.pipeline.retrying} (${attempt}/${ANALYZE_ATTEMPTS})`,
-          });
-          await wait(ANALYZE_WAIT_MS, controller.signal);
-        }
+        await runAnalysis({
+          lessonId: input.lessonId,
+          signal: controller.signal,
+          onNote: (message) =>
+            setJob({ ...base, phase: "analyzing", percent: 100, message }),
+        });
 
         setJob({ ...base, phase: "done", percent: 100 });
       } catch (err) {

@@ -11,7 +11,6 @@ export const maxDuration = 300;
 const analysisSchema = z.object({
   title: z.string().min(1).max(200),
   summary: z.string().min(1).max(4000),
-  transcript: z.string().min(1),
   duration_seconds: z.number().int().positive().max(60 * 60 * 6),
   concepts: z
     .array(
@@ -40,7 +39,6 @@ const responseSchema = {
   properties: {
     title: { type: "STRING" },
     summary: { type: "STRING" },
-    transcript: { type: "STRING" },
     duration_seconds: { type: "INTEGER" },
     concepts: {
       type: "ARRAY",
@@ -68,7 +66,7 @@ const responseSchema = {
       },
     },
   },
-  required: ["title", "summary", "transcript", "duration_seconds", "concepts", "frames"],
+  required: ["title", "summary", "duration_seconds", "concepts", "frames"],
 };
 
 function buildPrompt(existingTopics: string[]): string {
@@ -82,13 +80,13 @@ function buildPrompt(existingTopics: string[]): string {
     "Asagidakilari hazirla:",
     "1. title — dersin qisa basligi.",
     "2. summary — dersin 3-6 cumlelik xulasesi.",
-    "3. transcript — danisigin tam metni, her paraqrafin evvelinde [mm:ss] vaxt damgasi ile.",
-    "4. duration_seconds — videonun tam uzunlugu saniye ile.",
-    "5. concepts — bu dersde oyrenilen ayri-ayri seyler (meselen 'USB 3.0 portu').",
+    "3. duration_seconds — videonun tam uzunlugu saniye ile.",
+    "   Bu reqem vacibdir: transkript ona gore hisselere bolunur.",
+    "4. concepts — bu dersde oyrenilen ayri-ayri seyler (meselen 'USB 3.0 portu').",
     "   Her biri ucun: name, topic, description, timestamp_seconds (ilk izah olundugu an).",
     `   topic ucun evvelce bu siyahidan uygun olani sec: ${existingTopics.join(", ")}.`,
     "   Uygun yoxdursa yeni, qisa bir movzu adi yaz.",
-    "6. frames — videoda gosterilen her vacib gorunt ucun bir yazi:",
+    "5. frames — videoda gosterilen her vacib gorunt ucun bir yazi:",
     "   kabeller, portlar, konnektorlar, reng kodlari, model/versiya etiketleri, ekran goruntuleri.",
     "   Her biri ucun: timestamp_seconds (gorunt en aydin gorunduyu an),",
     "   caption (sekilde ne gorunur), concept_name (hansi anlayisa aiddir).",
@@ -191,6 +189,10 @@ export async function POST(
   const topicIdByName = new Map((allTopics ?? []).map((t) => [t.name as string, t.id as string]));
 
   // --- Anlayislar ---------------------------------------------------------
+  // Yeniden tehlilde kohne transkript dilimleri qalmamalidir: videonun
+  // uzunlugu deyisse, yarimciq dilimler "hamisi geldi" kimi gorunerdi.
+  await supabase.from("transcript_segments").delete().eq("lesson_id", id);
+
   await supabase.from("concepts").delete().eq("lesson_id", id);
 
   const { data: insertedConcepts } = await supabase
@@ -229,9 +231,11 @@ export async function POST(
     .update({
       title: analysis.title,
       summary: analysis.summary,
-      transcript: analysis.transcript,
+      transcript: null,
       duration_seconds: analysis.duration_seconds,
-      status: "capturing_frames",
+      // Hele "capturing_frames" deyil: transkript dilimleri bundan sonra
+      // cixarilir, dersi onlar bitende ireli aparir.
+      status: "analyzing",
       failed_step: null,
       error_message: null,
     })

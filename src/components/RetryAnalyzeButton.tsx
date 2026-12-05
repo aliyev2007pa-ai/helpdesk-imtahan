@@ -2,15 +2,13 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { runAnalysis } from "@/lib/pipeline/run-analysis";
 import { az } from "@/lib/i18n/az";
 
-const ATTEMPTS = 10;
-const WAIT_MS = 30_000;
-
 /**
- * Video Google-da 48 saat qalir. Gemini mesgul oldugu ucun tehlil
- * alinmayanda butun videonu yeniden yuklemeye ehtiyac yoxdur —
- * bu duyme eyni fayl uzerinde tehlili yeniden isledir.
+ * Video Google-da 48 saat qalir. Tehlil yarimciq qalanda butun videonu
+ * yeniden yuklemeye ehtiyac yoxdur — bu duyme eyni fayl uzerinde
+ * tehlili ve transkripti yeniden isledir.
  */
 export function RetryAnalyzeButton({ lessonId }: { lessonId: string }) {
   const router = useRouter();
@@ -19,31 +17,14 @@ export function RetryAnalyzeButton({ lessonId }: { lessonId: string }) {
 
   async function run() {
     setRunning(true);
-    setNote(az.lessons.status.analyzing);
-
-    for (let attempt = 1; ; attempt++) {
-      const res = await fetch(`/api/lessons/${lessonId}/analyze`, { method: "POST" });
-
-      if (res.ok) {
-        setNote(null);
-        setRunning(false);
-        router.refresh();
-        return;
-      }
-
-      const data = (await res.json().catch(() => null)) as
-        | { error?: string; retryable?: boolean }
-        | null;
-
-      if (!data?.retryable || attempt >= ATTEMPTS) {
-        setNote(data?.error ?? az.common.error);
-        setRunning(false);
-        router.refresh();
-        return;
-      }
-
-      setNote(`${az.pipeline.retrying} (${attempt}/${ATTEMPTS})`);
-      await new Promise((r) => setTimeout(r, WAIT_MS));
+    try {
+      await runAnalysis({ lessonId, onNote: setNote });
+      setNote(null);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : az.common.error);
+    } finally {
+      setRunning(false);
+      router.refresh();
     }
   }
 
@@ -57,7 +38,11 @@ export function RetryAnalyzeButton({ lessonId }: { lessonId: string }) {
       >
         {running ? az.common.loading : az.lessons.retryAnalyze}
       </button>
-      {note ? <p className="text-sm text-ink-soft">{note}</p> : null}
+      {note ? (
+        <p role="status" className="text-sm text-ink-soft">
+          {note}
+        </p>
+      ) : null}
     </div>
   );
 }
