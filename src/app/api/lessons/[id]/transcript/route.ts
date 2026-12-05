@@ -58,16 +58,50 @@ function buildPrompt(startSeconds: number, endSeconds: number): string {
   ].join("\n");
 }
 
-/** Zencirin novbeti halqasini isledir. Cavabi gozlemirik. */
-function chainNext(origin: string, lessonId: string, index: number, attempt: number): void {
-  void fetch(`${origin}/api/lessons/${lessonId}/transcript`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-internal-key": env.INTERNAL_TASK_KEY,
-    },
-    body: JSON.stringify({ index, attempt }),
-  }).catch((err) => console.error("[transcript] zencir qirildi: %s", err));
+/**
+ * Zencirin novbeti halqasini isledir.
+ *
+ * Cavabi MUTLEQ gozleyirik. Evvel `void fetch` idi: `after()` geri qayidan
+ * kimi Vercel funksiyani dondururdu ve istek hec vaxt yola dusmurdu — zencir
+ * ilk halqada olurdu. Qarsi terefdeki route isi oz `after()` icinde gorur ve
+ * dərhal cavab verir, ona gore bu gozleme teqriben 1 saniyedir, zencir
+ * ic-ice girmir.
+ *
+ * Teslim ola bilmese false qaytarir ki, cagiran dersi "alinmadi" isaretlesin
+ * ve istifadeci sonsuz gozlemede qalmasin.
+ */
+async function chainNext(
+  origin: string,
+  lessonId: string,
+  index: number,
+  attempt: number,
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${origin}/api/lessons/${lessonId}/transcript`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-key": env.INTERNAL_TASK_KEY,
+      },
+      body: JSON.stringify({ index, attempt }),
+    });
+    if (!res.ok) {
+      console.error("[transcript] novbeti halqa qebul etmedi: HTTP %d", res.status);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[transcript] zencir qirildi: %s", err);
+    return false;
+  }
+}
+
+/** Dersi "alinmadi" veziyyetine kecirir ki, sehv gorunsun. */
+async function markFailed(lessonId: string): Promise<void> {
+  await getAdminSupabase()
+    .from("lessons")
+    .update({ status: "failed", failed_step: "transcript", error_message: az.common.error })
+    .eq("id", lessonId);
 }
 
 export async function POST(
@@ -176,7 +210,7 @@ export async function POST(
       await recordGeminiUsage("transcript", id, true);
 
       if (index + 1 < total) {
-        chainNext(origin, id, index + 1, 1);
+        if (!(await chainNext(origin, id, index + 1, 1))) await markFailed(id);
       } else {
         await finish(id, total);
       }
@@ -190,8 +224,7 @@ export async function POST(
 
       if (retryable && attempt < MAX_ATTEMPTS) {
         await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
-        chainNext(origin, id, index, attempt + 1);
-        return;
+        if (await chainNext(origin, id, index, attempt + 1)) return;
       }
 
       await supabase

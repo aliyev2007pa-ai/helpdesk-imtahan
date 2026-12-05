@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { uploadVideo, UploadError } from "@/lib/upload/video-upload";
+import { uploadVideo } from "@/lib/upload/video-upload";
 import { runAnalysis } from "@/lib/pipeline/run-analysis";
 import { az } from "@/lib/i18n/az";
 

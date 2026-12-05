@@ -10,7 +10,7 @@ function isPublic(pathname: string) {
   );
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   // Seansi yenilemek ucun cavab obyekti cookie-lerle birlikde qurulur.
   let response = NextResponse.next({ request });
 

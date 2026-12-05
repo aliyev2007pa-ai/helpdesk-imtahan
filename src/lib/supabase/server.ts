@@ -31,7 +31,7 @@ export async function getServerSupabase() {
             }
           } catch {
             // Server Component icinden cagirilanda cookie yazila bilmir;
-            // seansi middleware yenileyir, ona gore bu hal tehlukesizdir.
+            // seansi proxy yenileyir, ona gore bu hal tehlukesizdir.
           }
         },
       },

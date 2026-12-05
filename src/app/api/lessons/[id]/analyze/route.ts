@@ -1,7 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
-import { getServerSupabase } from "@/lib/supabase/server";
+import { getAdminSupabase, getServerSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
@@ -253,15 +253,30 @@ export async function POST(
   // Transkript zenciri serverde baslayir: brauzerin acig qalmasina
   // ehtiyac yoxdur, telefon baglansa da is davam edir.
   const origin = new URL(request.url).origin;
-  after(() => {
-    void fetch(`${origin}/api/lessons/${id}/transcript`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-internal-key": env.INTERNAL_TASK_KEY,
-      },
-      body: JSON.stringify({ index: 0, attempt: 1 }),
-    }).catch((err) => console.error("[analyze] transkript baslamadi: %s", err));
+  // Cavabi gozlemek SERTDIR: gozlemesek `after()` biten kimi Vercel
+  // funksiyani dondurur ve istek hec vaxt yola dusmur. Transkript route-u
+  // isi oz `after()` icinde gorur ve derhal cavab verir, ona gore bu
+  // gozleme teqriben 1 saniyedir.
+  after(async () => {
+    try {
+      const res = await fetch(`${origin}/api/lessons/${id}/transcript`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-internal-key": env.INTERNAL_TASK_KEY,
+        },
+        body: JSON.stringify({ index: 0, attempt: 1 }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    } catch (err) {
+      console.error("[analyze] transkript baslamadi: %s", err);
+      // Cavab gonderilenden sonra istifadeci seansi etibarli deyil:
+      // service role client isledirik.
+      await getAdminSupabase()
+        .from("lessons")
+        .update({ status: "failed", failed_step: "transcript", error_message: az.common.error })
+        .eq("id", id);
+    }
   });
 
   return NextResponse.json({
