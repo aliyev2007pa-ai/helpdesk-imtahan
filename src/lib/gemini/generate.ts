@@ -72,7 +72,18 @@ export async function generateJson(opts: {
 
   if (!res.ok) {
     const detail = await res.text().catch(() => "");
-    throw new GeminiError(`Gemini ${res.status}: ${detail.slice(0, 200)}`, res.status);
+    // Olculdu (05.12.2026): pulsuz katmanda bu modelin heddi GUNDE 20
+    // istekdir. O hed dolanda Google "Please retry in 20h..." deyir —
+    // yeniden cehd etmek faydasizdir, ona gore ayrica isaretlenir.
+    const daily =
+      res.status === 429 &&
+      /per day|PerDay|RESOURCE_EXHAUSTED/i.test(detail) &&
+      /day/i.test(detail);
+    throw new GeminiError(
+      `Gemini ${res.status}: ${detail.slice(0, 200)}`,
+      res.status,
+      daily,
+    );
   }
 
   const data = (await res.json()) as {

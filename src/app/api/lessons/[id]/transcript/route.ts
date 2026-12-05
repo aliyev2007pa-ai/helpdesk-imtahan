@@ -255,7 +255,11 @@ export async function POST(
       await recordGeminiUsage("transcript", id, false);
 
       const status = err instanceof GeminiError ? err.status : 500;
-      const retryable = status === 429 || status >= 500;
+      // Gunluk hed dolubsa yeniden cehd etmek faydasizdir: Google
+      // saatlarla gozlemeyi teleb edir. Derhal "alinmadi" deyirik ki,
+      // istifadeci sebebi gorsun ve sabah davam etsin.
+      const dailyQuota = err instanceof GeminiError && err.dailyQuota;
+      const retryable = !dailyQuota && (status === 429 || status >= 500);
 
       if (retryable && attempt < MAX_ATTEMPTS) {
         await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
@@ -264,7 +268,11 @@ export async function POST(
 
       await supabase
         .from("lessons")
-        .update({ status: "failed", failed_step: "transcript", error_message: az.common.error })
+        .update({
+          status: "failed",
+          failed_step: "transcript",
+          error_message: dailyQuota ? az.errors.dailyLimit : az.common.error,
+        })
         .eq("id", id);
     }
   });

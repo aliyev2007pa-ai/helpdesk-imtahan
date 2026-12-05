@@ -2,13 +2,18 @@ import "server-only";
 import { getAdminSupabase } from "@/lib/supabase/server";
 
 /**
- * Gunluk Gemini cagiri hedi (plan Bolum 6.7).
+ * Gunluk Gemini cagiri hedi.
  *
- * Bir dersin tehlili teqriben 1 + 5 = 6 cagiri tutur, yeni bu hed gunde
- * ~30 derse yeter. Esas faydasi sehv bir dovrenin gece boyu pulsuz kotani
- * yandirmasinin qarsisini almaqdir.
+ * OLCULDU (05.12.2026): pulsuz katmanda bu modelin heqiqi heddi
+ * GUNDE 20 istekdir (Google: "limit: 20 ... per day limit exceeded on
+ * Free Tier"). Evvelki 200 deyeri tamamilə yanlis idi — sayac hec vaxt
+ * islemedi ve hed Google terefinden 429-la tutuldu.
+ *
+ * 18-de dayaniriq ki, elle bir-iki cagiri ucun pay qalsin.
+ * Bir dersin tehlili ~1 + (video dəqiqəsi / 10) cagiri tutur, yeni
+ * 44 deqiqelik ders ~6 cagiri = gunde teqriben 3 ders.
  */
-export const DAILY_CALL_LIMIT = 200;
+export const DAILY_CALL_LIMIT = 18;
 
 /**
  * `gemini_usage` RLS ile qorunur ve yazma siyaseti yoxdur — cedvel

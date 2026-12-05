@@ -108,9 +108,16 @@ export async function deleteFile(name: string): Promise<void> {
 
 export class GeminiError extends Error {
   readonly status: number;
-  constructor(message: string, status: number) {
+  /**
+   * Gunluk pulsuz hed dolub. Bunu ayirmaq vacibdir: deqiqelik
+   * boguluşdan ferqli olaraq yeniden cehd etmeyin menasi yoxdur —
+   * Google "sabaha qeder gozle" deyir.
+   */
+  readonly dailyQuota: boolean;
+  constructor(message: string, status: number, dailyQuota = false) {
     super(message);
     this.name = "GeminiError";
     this.status = status;
+    this.dailyQuota = dailyQuota;
   }
 }
