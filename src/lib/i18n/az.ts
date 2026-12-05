@@ -124,6 +124,15 @@ export const az = {
   },
 
   exam: {
+    modeNotReady: "Bu rejim hələ hazır deyil.",
+    lessonNotReady: "Bu dərs hələ hazır deyil.",
+    undo: "Geri al",
+    next: "Növbəti",
+    allCorrect: "Bütün cavablar doğrudur.",
+    noReadyLesson: "Hazır dərs yoxdur. Əvvəlcə bir dərs yükləyin.",
+    resume: "Yarımçıq imtahanı davam etdir",
+    trueLabel: "Doğru",
+    falseLabel: "Səhv",
     title: "İmtahan",
     modeLesson: "Tək dərs",
     modeMixed: "Qarışıq",

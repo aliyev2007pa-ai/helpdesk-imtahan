@@ -462,7 +462,7 @@ istemiyor.
 
 **Gizlilik:** sifre hicbir yere gonderilmiyor. SHA-1 ozetinin yalniz ilk 5
 harfi sorgulanir (k-anonymity), kalan 35 harf cevabin icinde yerel olarak
-araniyor. Karsi servis hangi sifrenin sorguland��gini bilemez. `Add-Padding`
+araniyor. Karsi servis hangi sifrenin sorgulandigini bilemez. `Add-Padding`
 basligiyla cevap uzunlugu da sabitleniyor.
 
 Servis cevap vermezse kapi acik birakiliyor (kayit engellenmez), jurnala
@@ -483,11 +483,79 @@ Olculdu (2026-12-05), canli uc:
 Not: `Helpdesk2026` gibi "makul" gorunen bir sifre bile sizmis listede
 cikti (2 kez) — bu yuzden kontrol gercekten ise yariyor.
 
+### Faz 4 - bitti (tek ders sinavi)
+
+Bir dersin sorularindan sinav kurup cevaplamayi ve sonucu gostermeyi
+kapsiyor. Acik uclu sorular bu fazda **kasten disarida** — `buildLessonExam`
+icinde `.neq("type", "open")` var, Faz 5'te kaldirilacak.
+
+#### Dogru cevap tarayiciya hic gitmiyor
+
+`questions` tablosunun SELECT politikasi **yalniz admin**. Plan "tum girisli
+kullanicilar okuyabilir" diyordu; tablo dogru cevabi ve aciklamayi tuttugu
+icin bilerek saptim — ogrenci istedigi an butun cevap anahtarini cekebilirdi.
+
+Bunun sonucu olarak:
+
+- Sinav kurulurken soru id'lerini **service role** client seciyor
+  (`src/lib/exam/build.ts`), sinav satirini ise **kullanicinin** client'i
+  yaziyor — boylece `user_id = auth.uid()` kurali RLS tarafindan zorlaniyor.
+- Sinav sayfasi sunucuda render ediliyor ve **cevaplanmamis** sorular icin
+  `correctAnswer` / `explanation` / `evidenceSeconds` alanlarini HTML'e hic
+  koymuyor. Yalniz cevaplanmis sorular bu alanlari tasiyor — onlar zaten
+  ekranda gosterilmisti.
+- Puanlama tamamen serverde (`src/lib/exam/grade.ts`). Istemci sadece
+  `{questionId, answer}` yolluyor.
+
+#### Leitner kutulari
+
+`question_progress` satiri: dogru cevap kutuyu bir yukari tasiyor (en cok 5),
+yanlis cevap 1'e dusuruyor. Yeni soru dogru cevaplanirsa 2'den, yanlis
+cevaplanirsa 1'den basliyor. Son 3 sonucu `recent_results` dizisinde
+tutuyoruz — Faz 5'in "Sehvlerim" ve agirlikli secimi bunu kullanacak.
+
+#### Sinav kurma kurallari
+
+- ders `status = 'ready'` olmali, yoksa sinav kurulmuyor
+- `is_active = false` isaretlenmis sorular alinmiyor
+- en cok 50 soru (`MAX_LESSON_QUESTIONS`)
+- ayni konudan 3'ten fazlasi arka arkaya gelmiyor (`breakTopicRuns`)
+- Fisher-Yates ile karistiriliyor
+
+#### Bazada bulunan gercek hata
+
+Ilk migrasyon `check (array_length(question_ids, 1) > 0)` yaziyordu. Postgres'te
+bos dizide `array_length('{}', 1)` **NULL** dondurur, CHECK ise NULL'i gecirir —
+yani **bos soru listesiyle sinav kurulabiliyordu**. Test ederken yakalandi,
+`coalesce(array_length(question_ids, 1), 0) > 0` ile duzeltildi ve tekrar
+denendi: artik reddediliyor.
+
+Olculdu (2026-12-05), canli uc + simule edilmis JWT ile RLS testleri:
+
+| Deneme | Sonuc |
+|---|---|
+| girissiz `POST /api/exams` | 401 |
+| girissiz cevap / flag / finish | 401 |
+| dahili anahtarla sinav ucuna girmek | 401 (calismiyor — dogru) |
+| anon ile `exams` / `exam_answers` / `question_progress` okuma | 401 |
+| `/imtahan`, `/imtahan/[id]` girissiz | 307 -> `/giris` |
+| bos soru listesi (duzeltmeden sonra) | reddedildi |
+| baska kullanicinin sinavina cevap yazmak | reddedildi |
+| baska kullanicinin sinavini gormek | gorunmuyor |
+| baska kullanicinin tekrar kutusuna yazmak | reddedildi |
+
+#### Henuz dogrulanmayan (Faz 4)
+
+Ekrandan tiklama testi yapilmadi — girisli bir oturum gerekiyor. Baza ve
+yetki katmani olculdu, **arayuz akisi telefonda denenecek.** Denemek icin
+bazaya `9999` numarali "SINAQ" dersi kuruldu: 6 soru (2 cok variantli,
+2 dogru/yanlis, 1 sekilli, 1 AI ek sorusu). Deneme bitince silinecek.
+
 ### Sonraki fazlar
 
 - [x] Faz 2 — video yükleme ve analiz
 - [ ] Faz 3 — fotoğraf kesme ve soru bankası
-- [ ] Faz 4 — tek ders sınavı ve sonuç
+- [x] Faz 4 — tek ders sınavı ve sonuç
 - [ ] Faz 5 — açık uçlu sorular, karışık sınav, Səhvlərim
 - [ ] Faz 6 — analiz sayfası
 - [ ] Faz 7 — davet yönetimi, PWA, cila
