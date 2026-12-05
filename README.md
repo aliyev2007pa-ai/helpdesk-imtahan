@@ -571,6 +571,67 @@ puanlamiyor ve ustune gunluk paydan bir cagri yiyor.
   soru** eklendi, karisik ve Sehvlerim modlari icin `9991-9993` sinav
   dersleri kuruldu (her birinde 12 soru). Deneme bitince silinecek.
 
+### Faz 6 - bitti (analiz sayfasi)
+
+Butun hesaplar **tek** cagriyla geliyor: `get_analytics()` RPC. Sayfa
+sirali istek yapmiyor.
+
+#### Plandan sapma (kasitli, guvenlik)
+
+Plan `get_analytics(user_id)` diyordu. Parametre kabul etsek, giris
+yapmis **herhangi** bir kullanici baskasinin `user_id`'sini verip onun
+butun ilerleyisini gorebilirdi. Fonksiyon **parametresiz**: icinde
+`auth.uid()` kullaniyor, baskasinin verisini istemek mumkun degil.
+
+`security definer` gerekiyor cunku `questions` tablosunu okumak lazim
+(ogrencinin o tabloya okuma izni yok — orada dogru cevaplar var).
+Fonksiyon **yalniz sayi** donduruyor; soru metni, dogru cevap ve aciklama
+oradan hic cikmiyor. Bu da olculdu.
+
+Olculdu (2026-12-05):
+
+| Deneme | Sonuc |
+|---|---|
+| `/analiz` girissiz | 307 -> `/giris` |
+| anon anahtariyla RPC | permission denied for function |
+| `get_analytics(user_id)` cagirisi | fonksiyon yok (PGRST202) |
+| JWT'de `sub` olmadan | "giris lazimdir" hatasi |
+| cevapta `correct` kelimesi | yok |
+| cevapta `prompt` kelimesi | yok |
+| fonksiyon imzasi sayisi | 1 (yalniz parametresiz) |
+
+#### Hesaplar dogru mu
+
+Sinav verisiyle olctum: 3 ders x 12 soru; her derste 4 soru
+`recent_results = [0,0]`, 4 soru `[100,100]`, 4 soru `[100,100,100]`.
+
+| Hesap | Beklenen | Gelen |
+|---|---|---|
+| genel bilgi | (0x12 + 100x24)/36 = 66,7 | **67** |
+| genel kapsam | 36/43 soru cevaplanmis | 36/43 |
+| bir konunun bilgisi (T2) | 2 sifir + 2 yuz = 50 | **50** |
+| bir dersin bilgisi | 67 | **67** |
+
+Hic sorulmamis soru **bilgi ortalamasina girmiyor**, ama **kapsam**
+olarak sayiliyor — plandaki durustluk kurali (Bolum 6.5). Ekranda iki
+sayi hep birlikte: "67% bilir · sualların 84%-i yoxlanılıb".
+
+#### Sayfada ne var
+
+1. genel bilgi + kapsam karti
+2. konular, renkli cubuk
+3. dersler; **dokununca** o dersin kavramlari aciliyor (`<details>` —
+   JavaScript yok, telefonda hicbir sey beklemiyor)
+4. en zayif 5 kavram + her birinde "İmtahan" kisayolu
+5. sinav gecmisi + son 30 gunun SVG trend cizgisi (70 cizgisi kesikli)
+
+Renk olcusu tek yerde: `src/lib/score.ts`. **Renk tek basina anlam
+tasimiyor** — yuzde sayisi her zaman yaninda.
+
+Kavram bazli sinav modu yok (Bolum 6.4'te uc mod var), bu yuzden zayif
+kavramin kisayolu o kavramin **dersinden** sinav aciyor — kavramin
+sorulari zaten o dersin icinde.
+
 ### Sizmis sifre korumasi (Pro plan yerine kendimiz)
 
 Supabase'in advisor'i "Leaked Password Protection Disabled" uyarisi veriyor.
@@ -677,5 +738,5 @@ bazaya `9999` numarali "SINAQ" dersi kuruldu: 6 soru (2 cok variantli,
 - [ ] Faz 3 — fotoğraf kesme ve soru bankası
 - [x] Faz 4 — tek ders sınavı ve sonuç
 - [x] Faz 5 — açık uçlu sorular, karışık sınav, Səhvlərim
-- [ ] Faz 6 — analiz sayfası
+- [x] Faz 6 — analiz sayfası
 - [ ] Faz 7 — davet yönetimi, PWA, cila

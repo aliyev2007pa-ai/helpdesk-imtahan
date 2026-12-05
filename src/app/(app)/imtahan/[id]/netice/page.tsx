@@ -4,21 +4,9 @@ import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
 import { Card, PageTitle } from "@/components/ui";
 import { PASS_SCORE } from "@/lib/exam/grade";
 import { GradeOpenTrigger } from "@/components/GradeOpenTrigger";
+import { toneFor, mmss } from "@/lib/score";
 import { az } from "@/lib/i18n/az";
 
-/** Bolum 6.5 reng olcusu. Reng tek basina mena dasimir: faiz hemise yazilir. */
-function toneFor(percent: number): string {
-  if (percent < 50) return "bg-rust";
-  if (percent < 70) return "bg-orange";
-  if (percent < 85) return "bg-mustard";
-  return "bg-olive";
-}
-
-function mmss(total: number): string {
-  const m = Math.floor(total / 60);
-  const s = Math.floor(total % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
 
 export default async function ResultPage(props: PageProps<"/imtahan/[id]/netice">) {
   const { id } = await props.params;

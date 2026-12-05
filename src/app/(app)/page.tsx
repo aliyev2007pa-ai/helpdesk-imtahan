@@ -5,6 +5,7 @@ import { QuickExamButtons } from "@/components/QuickExamButtons";
 import { requireUser } from "@/lib/auth";
 import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
 import { countMistakes } from "@/lib/exam/build";
+import { toneFor } from "@/lib/score";
 
 /**
  * Esas sehife.
@@ -15,6 +16,13 @@ import { countMistakes } from "@/lib/exam/build";
 export default async function HomePage() {
   const user = await requireUser();
   const supabase = await getServerSupabase();
+
+  // Umumi bilik faizi analiz RPC-sinden gelir (Bolum 6.5): tek cagiri,
+  // yalniz cagiran istifadecinin melumati.
+  const { data: analytics } = await supabase.rpc("get_analytics");
+  const overall = (
+    analytics as { overall?: { knowledge: number | null; total: number; answered: number } } | null
+  )?.overall;
 
   const { data: lastExam } = await supabase
     .from("exams")
@@ -34,8 +42,23 @@ export default async function HomePage() {
 
       <Card>
         <p className="text-sm text-ink-soft">{az.home.overallKnowledge}</p>
-        <p className="mt-1 font-serif text-4xl font-semibold text-ink">—</p>
-        <p className="mt-1 text-xs text-ink-soft">{az.home.coverage}: —</p>
+        <p className="mt-1 font-serif text-4xl font-semibold text-ink">
+          {overall && overall.answered > 0 ? `${overall.knowledge ?? 0}%` : "—"}
+        </p>
+        {overall && overall.answered > 0 ? (
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-cream">
+            <div
+              className={`h-full ${toneFor(overall.knowledge ?? 0)}`}
+              style={{ width: `${overall.knowledge ?? 0}%` }}
+            />
+          </div>
+        ) : null}
+        <p className="mt-1 text-xs text-ink-soft">
+          {az.home.coverage}:{" "}
+          {overall && overall.total > 0
+            ? `${Math.round((overall.answered / overall.total) * 100)}% (${overall.answered}/${overall.total})`
+            : "—"}
+        </p>
       </Card>
 
       <div className="grid grid-cols-2 gap-3">

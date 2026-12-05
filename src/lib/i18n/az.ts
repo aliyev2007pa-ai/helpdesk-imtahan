@@ -183,6 +183,12 @@ export const az = {
 
   analytics: {
     title: "Analiz",
+    knows: "bilir",
+    coveragePrefix: "sualların",
+    coverageSuffix: "-i yoxlanılıb",
+    notChecked: "hələ yoxlanılmayıb",
+    questionsWord: "sual",
+    examOfLesson: "Bu dərsdən imtahan",
     overall: "Ümumi bilik",
     topics: "Mövzular",
     lessonsSection: "Dərslər",

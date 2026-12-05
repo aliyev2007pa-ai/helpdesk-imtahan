@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { mmss } from "@/lib/score";
 import { az } from "@/lib/i18n/az";
 
 export type AnsweredState = {
@@ -30,12 +31,6 @@ export type RunnerQuestion = {
 const UNDO_MS = 5000;
 /** Neçe sualin sekli evvelceden yuklenir (Bolum 6.8). */
 const PRELOAD_AHEAD = 3;
-
-function mmss(total: number): string {
-  const m = Math.floor(total / 60);
-  const s = Math.floor(total % 60);
-  return `${m}:${String(s).padStart(2, "0")}`;
-}
 
 export function ExamRunner({
   examId,

@@ -1,0 +1,62 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { az } from "@/lib/i18n/az";
+
+/**
+ * "Bu dersden imtahan" kisayolu (Bolum 6.5, addim 4).
+ *
+ * Zeif kavramin yaninda gorunur. Kavram uzre ayri imtahan rejimi yoxdur
+ * (plan Bolum 6.4-de uc rejim var), ona gore o kavramin DERSINDEN
+ * imtahan acilir — kavramin suallari onsuz da o dersin icindedir.
+ */
+export function StartLessonExamButton({
+  lessonId,
+  label,
+}: {
+  lessonId: string;
+  label?: string;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  async function start() {
+    setPending(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/exams", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "lesson", lessonId, includeAiExtra: true }),
+      });
+      const data = (await res.json().catch(() => null)) as
+        | { examId?: string; error?: string }
+        | null;
+      if (!res.ok || !data?.examId) throw new Error(data?.error ?? az.common.error);
+      router.push(`/imtahan/${data.examId}`);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : az.common.error);
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => void start()}
+        disabled={pending}
+        className="shrink-0 rounded-full border border-line px-3 py-1 text-xs font-medium text-teal disabled:opacity-60"
+      >
+        {pending ? az.common.loading : (label ?? az.analytics.examShortcut)}
+      </button>
+      {note ? (
+        <p role="status" className="text-xs text-rust">
+          {note}
+        </p>
+      ) : null}
+    </>
+  );
+}
