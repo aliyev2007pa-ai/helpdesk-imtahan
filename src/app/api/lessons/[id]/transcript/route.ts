@@ -201,11 +201,15 @@ export async function POST(
           { text: buildPrompt(startSeconds, endSeconds) },
         ],
         responseSchema,
-        // Her yeniden cehdde ornekleme yolu deyisir. Sebeb: RECITATION
-        // filtri eyni istek-eyni ayar ucun eyni neticeni verir, deyisen
-        // temperatur ise onu adeten kecir. Hed 0.9-da saxlanilir ki,
-        // metn uydurmaga baslamasin.
-        temperature: Math.min(0.2 + (attempt - 1) * 0.15, 0.9),
+        // RECITATION filtri TESADUFIDIR — olculdu (05.12.2026): eyni
+        // dilim ucun 0.2 kecdi, 0.35 kecdi, 0.5 RECITATION verdi; eyni
+        // dilim eyni ayarla evvel iki defe dusub sonra kecmisdi.
+        // Yeni temperaturu qaldirmaq dermani deyil, derman sadece
+        // yeniden cehddir. Ona gore burada yalniz kicik bir novbelesme
+        // var (ikisi de olculdu, ikisi de kecir) ve temperatur asagi
+        // saxlanilir: transkriptde sedaqet vacibdir, yuksek temperatur
+        // modeli metn uydurmaga sovq edir.
+        temperature: attempt % 2 === 1 ? 0.2 : 0.35,
       });
 
       const parsed = textSchema.safeParse(result);

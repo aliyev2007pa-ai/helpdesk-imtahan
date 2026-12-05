@@ -236,10 +236,22 @@ Olculdu (05.12.2026): ayni dilim icin Gemini bazen bos cavap ve
 aktarma" sayiyor. Ayni dilim ayni gun iki kez **basariyla** cikarilmisti,
 yani kalici bir engel degil, kaypak bir filtre.
 
-Ayni istegi ayni ayarla tekrarlamak ayni sonucu veriyor. Bu yuzden her
-yeniden denemede **temperatur yukseltiliyor** (0.2'den baslayip her
-cehdde +0.15, en cok 0.9): farkli ornekleme yolu filtreyi genelde geciyor.
-Ust sinir 0.9'da tutuldu ki model metin uydurmaya baslamasin.
+Filtre **tesadufi**. Ayni dilim uzerinde olculdu:
+
+| Temperatur | Sonuc |
+|---|---|
+| 0.2 | Gecti (6637 herf) |
+| 0.35 | Gecti (7336 herf) |
+| 0.5 | RECITATION |
+
+Ayni dilim ayni ayarla once iki kez dustu, sonra ayni ayarla gecti.
+Yani temperaturu yukseltmek derman degil — derman sadece **yeniden
+denemek**. Zincir zaten 15 saniye arayla 12 kez deniyor; bu, olculen
+~3'te 1'lik dusme oraniyla fazlasiyla yeterli.
+
+Temperatur bu yuzden asagi tutuluyor (cehdler arasi 0.2 / 0.35
+novbelesmesi, ikisi de olculup gecti): transkriptte sadakat onemli,
+yuksek temperatur modeli metin uydurmaya itiyor.
 
 Kalanlar:
 - Analiz bitince ders `capturing_frames` durumunda kaliyor; kare kesme ve
