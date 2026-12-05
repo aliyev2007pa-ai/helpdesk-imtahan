@@ -129,7 +129,7 @@ Kalanlar:
   Olculen: JS 182 KB gzip (iyi), fontlar 4 dosyada 417 KB (agir olabilir)
 - `src/middleware.ts` icin Next 16 `proxy` adlandirmasina gecis (uyari, engel degil)
 
-### Faz 2 - bitti (bir dogrulama bekliyor)
+### Faz 2 - bitti
 
 Bitenler:
 - Migration: `lessons`, `topics`, `concepts`, `frames`, `gemini_usage`,
@@ -151,8 +151,10 @@ Olcerek bulunan uc kisit (hepsi README'nin ust bolumlerinde anlatildi):
 2. Gemini AVI kabini aciyor ama goruntuyu cozemiyor. MP4 sorunsuz.
    Yukleme hattinin suclu olmadigi sha256 karsilastirmasiyla kanitlandi.
 3. Ucretsiz katmanda ayni istek bazen 44 saniyede basarili, bazen 503
-   "high demand". Istek sekliyle ilgisi yok. Bu yuzden: her cagri tek
-   deneme + 110 sn sinir, yeniden deneme tarayicida (30 sn arayla 10 kez).
+   "high demand". Istek sekliyle ilgisi yok. Olculen oran: 7 cagridan 3'u
+   ilk denemede 503 verdi, hepsi ikinci denemede gecti. Bu yuzden: her
+   cagri tek deneme + 110 sn sinir, yeniden deneme SERVERDE (15 sn arayla
+   en cok 12 kez).
 
 Neden transkript ayri cagriyla aliniyor: her sey tek istekte istendiginde
 model transkripti ozetliyordu (44 dakikalik derse 2493 karakter) ve videonun
@@ -167,11 +169,56 @@ Canlida dogrulandi:
 - Git gecmisinde hicbir sir yok; `uploads` kovasi disaridan okunamiyor
 - Lighthouse mobil performans: 99/100 (FCP 1.1 sn, LCP 1.1 sn, CLS 0)
 
+## Transkript zinciri neden serverde
+
+Once zinciri tarayici yurutuyordu: her dilim icin sayfa bir istek atiyordu.
+Telefonda calismadi — Android arka plana dusen sekmeyi donduruyor, dongu
+oluyor ve ders "təhlil olunur" durumunda asili kaliyor. Wake Lock bunu
+tam cozmedi (ekran kapaninca yine duruyor).
+
+Simdi zinciri **server kendisi** yurutuyor. Her halqa:
+1. Istegi alir, `{accepted:true}` ile **derhal** cevap verir (~1 sn),
+2. Isi `after()` icinde gorur (Gemini cagrisi + dilimi kaydetme),
+3. Bitince bir sonraki halqayi `INTERNAL_TASK_KEY` ile kendisi cagirir,
+4. Son dilimde butun dilimleri birlestirip dersi ileri tasir.
+
+Telefon kapatilabilir; islem serverde devam eder.
+
+**Olculerek bulunan tuzak:** `after()` icinde `void fetch(...)` ile
+gonderilen istek **hic yola cikmiyor**. Vercel callback geri doner donmez
+fonksiyonu donduruyor, beklenmeyen istek dusuyor. Belirtisi sinsiydi: ilk
+halqa calisiyor, log yaziyor, veritabanina yaziyor — sonra sessizce
+duruyor, hicbir hata gorunmuyordu. Cozum: bir sonraki halqanin cevabi
+**beklenir**. Karsi taraf isi `after()` icinde gordugu ve hemen cevap
+verdigi icin bu bekleme ~1 saniyedir, zincir ic ice girmez. Teslim
+edilemezse ders "alinmadi" isaretlenir ki hata gorunur olsun.
+
+Zincir canlida uctan uca dogrulandi (2026-12-05): eksik iki dilim verilip
+tetiklendi, server dogru dilimi (3/5) buldu, ikisini de uretti — biri 503
+alip kendi kendine yeniden denedi — ve 93 saniyede 41.281 harflik metni
+birlestirip dersi `capturing_frames` durumuna gecirdi. Tarayici hic
+devrede degildi.
+
+### Olculen sureler (43:55'lik gercek ders, 5 dilim)
+
+| Adim | Sure |
+|---|---|
+| analyze (baslik, xulase, kavramlar, kareler) | 57 sn |
+| Bir transkript dilimi (basarili) | 24-131 sn, ortanca ~58 sn |
+| 503 sonrasi yeniden deneme bekleme | 15 sn |
+| Iki dilim + bir 503 yeniden denemesi (zincir) | 93 sn |
+
+Yaklasik toplam: **44 dakikalik ders ~5 dakika**, 20-30 dakikalik ders
+~3 dakika. 503'ler degiskenlik katar.
+
 Kalanlar:
-- Dilimli transkript gercek derste henuz dogrulanmadi (olculdu, canlida
-  kullanici tarafindan tetiklenmesi bekleniyor)
 - Analiz bitince ders `capturing_frames` durumunda kaliyor; kare kesme ve
   soru uretimi Faz 3'un isi
+- Zincir koparsa "Təhlili yenidən başlat" dersi **bastan** isler (analyze
+  dilimleri siliyor). Yarim kalan transkripti kaldigi yerden surdurme yolu
+  henuz yok.
+- Transkript surerken ders durumu `analyzing` kaliyor, arayuzde
+  "Təhlil olunur" yaziyor. Ayri bir durum yok.
 - AVI dersler icin cevirici (planda yok, kullanicinin icerigi icin gerekli)
 
 ### Sonraki fazlar
