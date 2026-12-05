@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
-import { getServerSupabase } from "@/lib/supabase/server";
+import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
 import { az } from "@/lib/i18n/az";
 
 /**
@@ -50,7 +50,9 @@ export async function POST(
         )
       : 0;
 
-  const { error } = await supabase
+  // Faiz service role ile yazilir: telebe oz faizini ozu yaza
+  // bilmemelidir (migrasiya 20261205210000).
+  const { error } = await getAdminSupabase()
     .from("exams")
     .update({
       finished_at: exam.finished_at ?? new Date().toISOString(),

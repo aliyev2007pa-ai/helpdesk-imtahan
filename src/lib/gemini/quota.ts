@@ -45,7 +45,11 @@ function sharesModelWith(kind: UsageKind): UsageKind[] {
 
 export async function recordGeminiUsage(
   kind: UsageKind,
-  lessonId: string,
+  /**
+   * Hansi ders ucun. Derse bagli olmayan cagirilarda (meselen acig uclu
+   * cavablarin qiymetlendirilmesi) `null` verilir — sutun nullable-dir.
+   */
+  lessonId: string | null,
   ok: boolean,
 ): Promise<void> {
   const { error } = await getAdminSupabase()

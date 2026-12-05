@@ -61,6 +61,8 @@ export function ExamRunner({
 
   /** Secim derhal "secildi" gorunur, netice serverden gelende boyanir. */
   const [picked, setPicked] = useState<unknown>(null);
+  /** Acig uclu sualin metn qutusu. */
+  const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [undoFor, setUndoFor] = useState<string | null>(null);
@@ -71,6 +73,7 @@ export function ExamRunner({
   function goTo(next: number) {
     setIndex(next);
     setPicked(null);
+    setDraft("");
     setNote(null);
   }
 
@@ -111,10 +114,29 @@ export function ExamRunner({
             correctAnswer?: unknown;
             explanation?: string;
             evidenceSeconds?: number | null;
+            pending?: boolean;
             error?: string;
           }
         | null;
       if (!res.ok || !data) throw new Error(data?.error ?? az.common.error);
+
+      // Acig uclu cavab derhal puan almir: imtahan sonunda toplu
+      // qiymetlendirilir (Bolum 6.4). Server `pending: true` qaytarir.
+      if (data.pending) {
+        setState((prev) => ({
+          ...prev,
+          [question.id]: {
+            status: "pending",
+            isCorrect: null,
+            score: null,
+            userAnswer: answer,
+            correctAnswer: null,
+            explanation: "",
+            evidenceSeconds: null,
+          },
+        }));
+        return;
+      }
 
       setState((prev) => ({
         ...prev,
@@ -315,8 +337,47 @@ export function ExamRunner({
           </div>
         ) : null}
 
+        {/* Acig uclu sual: geniş metn alani (Bolum 6.4) */}
+        {question.type === "open" ? (
+          answered ? (
+            <div className="rounded-card border border-line bg-cream p-3">
+              <p className="text-xs text-ink-soft">{az.result.yourAnswer}</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm text-ink">
+                {String(answered.userAnswer ?? "")}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                disabled={sending}
+                rows={6}
+                maxLength={4000}
+                placeholder={az.exam.openAnswerPlaceholder}
+                className="w-full rounded-card border border-line bg-surface p-3 text-sm leading-relaxed text-ink"
+              />
+              <button
+                type="button"
+                disabled={sending || draft.trim().length === 0}
+                onClick={() => void send(draft.trim())}
+                className="h-11 w-full rounded-card bg-teal font-medium text-surface disabled:opacity-60"
+              >
+                {sending ? az.common.loading : az.exam.saveAnswer}
+              </button>
+            </div>
+          )
+        ) : null}
+
+        {/* Acig uclu cavab yazildi: puan imtahan sonunda gelir */}
+        {answered?.status === "pending" ? (
+          <p className="rounded-card bg-cream p-3 text-sm text-ink-soft">
+            {az.exam.answerSaved}
+          </p>
+        ) : null}
+
         {/* Geri bildirim */}
-        {answered && !flaggedNow ? (
+        {answered?.status === "graded" && !flaggedNow ? (
           <div className="space-y-1 rounded-card bg-cream p-3">
             <p
               className={`text-sm font-semibold ${

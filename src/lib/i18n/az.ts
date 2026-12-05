@@ -125,6 +125,14 @@ export const az = {
 
   exam: {
     modeNotReady: "Bu rejim hələ hazır deyil.",
+    badRange: "Dərs aralığı səhvdir.",
+    noMistakes: "Təkrarlanacaq səhv sualınız yoxdur.",
+    saveAnswer: "Cavabı yadda saxla",
+    answerSaved: "Cavab yazıldı. İmtahan sonunda qiymətləndiriləcək.",
+    mixedFrom: "Birinci dərs",
+    mixedTo: "Son dərs",
+    mixedAll: "Bütün hazır dərslər",
+    mistakesHint: "Son cavabı səhv olan və ya zəif bilinən suallar.",
     lessonNotReady: "Bu dərs hələ hazır deyil.",
     undo: "Geri al",
     next: "Növbəti",
@@ -158,6 +166,11 @@ export const az = {
 
   result: {
     title: "Nəticə",
+    openAnswers: "Açıq uçlu cavablar",
+    yourAnswer: "Sizin cavabınız",
+    gradingNow: "Qiymətləndirilir…",
+    gradingRetry: "Yenidən cəhd et",
+    gradingLimited: "AI hələ cavab vermir. Bir az sonra yenidən cəhd edin.",
     overall: "Ümumi nəticə",
     byTopic: "Mövzular üzrə",
     strong: "düz",

@@ -54,7 +54,7 @@ export async function POST(
 
   if (parsed.data.undo) {
     // Cavab setrini siliriq: sual yeniden cavablandirila biler.
-    await supabase
+    await admin
       .from("exam_answers")
       .delete()
       .eq("exam_id", id)
@@ -69,7 +69,9 @@ export async function POST(
     return NextResponse.json({ undone: true });
   }
 
-  const { error } = await supabase.from("exam_answers").upsert(
+  // Service role ile yazilir: `authenticated` rolunun icazesi yoxdur
+  // (migrasiya 20261205210000). Sahiblik yuxarida yoxlanildi.
+  const { error } = await admin.from("exam_answers").upsert(
     {
       exam_id: id,
       question_id: parsed.data.questionId,

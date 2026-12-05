@@ -76,9 +76,10 @@ export async function POST(
     parsed.data.answer,
   );
 
-  // Acig uclu sual Faz 5-de qiymetlendirilir.
+  // Acig uclu cavab derhal puan almir: imtahan sonunda TOPLU
+  // qiymetlendirilir (`/api/exams/[id]/grade-open`).
   if (verdict === null) {
-    const { error } = await supabase.from("exam_answers").upsert(
+    const { error } = await admin.from("exam_answers").upsert(
       {
         exam_id: id,
         question_id: parsed.data.questionId,
@@ -96,7 +97,10 @@ export async function POST(
 
   const score = verdict ? 100 : 0;
 
-  const { error: writeError } = await supabase.from("exam_answers").upsert(
+  // Butun yazilar service role ile: `authenticated` rolunun bu
+  // cedvellere yazma icazesi yoxdur (migrasiya 20261205210000).
+  // Sahiblik yuxarida istifadecinin oz clienti ile yoxlanildi.
+  const { error: writeError } = await admin.from("exam_answers").upsert(
     {
       exam_id: id,
       question_id: parsed.data.questionId,
@@ -113,7 +117,7 @@ export async function POST(
     return NextResponse.json({ error: az.common.error }, { status: 500 });
   }
 
-  await updateProgress(supabase, {
+  await updateProgress(admin, {
     userId: user.userId,
     questionId: parsed.data.questionId,
     score,

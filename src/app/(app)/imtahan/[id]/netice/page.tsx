@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
 import { Card, PageTitle } from "@/components/ui";
 import { PASS_SCORE } from "@/lib/exam/grade";
+import { GradeOpenTrigger } from "@/components/GradeOpenTrigger";
 import { az } from "@/lib/i18n/az";
 
 /** Bolum 6.5 reng olcusu. Reng tek basina mena dasimir: faiz hemise yazilir. */
@@ -46,7 +47,7 @@ export default async function ResultPage(props: PageProps<"/imtahan/[id]/netice"
   const { data: questions } = questionIds.length
     ? await admin
         .from("questions")
-        .select("id, prompt, options, correct_answer, explanation, evidence_seconds, type, topics(name)")
+        .select("id, prompt, options, correct_answer, key_points, explanation, evidence_seconds, type, topics(name)")
         .in("id", questionIds)
     : { data: [] };
 
@@ -87,6 +88,14 @@ export default async function ResultPage(props: PageProps<"/imtahan/[id]/netice"
 
   const wrong = graded.filter((a) => (a.score as number) < PASS_SCORE);
 
+  // Acig uclu cavablar ayri kartda gosterilir: puan + AI geri bildirimi
+  // + ana noqteler. Hele qiymetlendirilmeyenler de buradadir.
+  const openRows = rows.filter((a) => byId.get(a.question_id as string)?.type === "open");
+  // Acig uclu suallar yuxaridaki kartda gosterildiyi ucun burada tekrarlanmir.
+  const closedWrong = wrong.filter(
+    (a) => byId.get(a.question_id as string)?.type !== "open",
+  );
+
   return (
     <div className="space-y-3">
       <PageTitle>{az.result.title}</PageTitle>
@@ -100,9 +109,12 @@ export default async function ResultPage(props: PageProps<"/imtahan/[id]/netice"
           {flagged > 0 ? ` · ${flagged} ${az.exam.flagged.toLowerCase()}` : ""}
         </p>
         {pending > 0 ? (
-          <p className="text-sm text-orange">
-            {az.result.gradingPending} ({pending})
-          </p>
+          <div className="space-y-1 pt-1">
+            <p className="text-sm text-orange">
+              {az.result.gradingPending} ({pending})
+            </p>
+            <GradeOpenTrigger examId={id} />
+          </div>
         ) : null}
       </Card>
 
@@ -130,13 +142,71 @@ export default async function ResultPage(props: PageProps<"/imtahan/[id]/netice"
         </Card>
       ) : null}
 
+      {openRows.length > 0 ? (
+        <Card className="space-y-3">
+          <h2 className="font-serif text-lg font-semibold text-ink">
+            {az.result.openAnswers}
+          </h2>
+          <ul className="space-y-4">
+            {openRows.map((a) => {
+              const q = byId.get(a.question_id as string);
+              if (!q) return null;
+              const score = typeof a.score === "number" ? (a.score as number) : null;
+              const keyPoints = (q.key_points as string[] | null) ?? [];
+
+              return (
+                <li
+                  key={a.question_id as string}
+                  className="border-b border-line pb-4 last:border-0 last:pb-0"
+                >
+                  <p className="text-sm font-medium text-ink">{q.prompt as string}</p>
+
+                  <p className="mt-2 text-xs text-ink-soft">{az.result.yourAnswer}</p>
+                  <p className="whitespace-pre-wrap text-sm text-ink">
+                    {String(a.user_answer ?? "")}
+                  </p>
+
+                  {score === null ? (
+                    <p className="mt-2 text-sm text-orange">{az.result.gradingPending}</p>
+                  ) : (
+                    <p
+                      className={`mt-2 text-sm font-semibold ${
+                        score >= PASS_SCORE ? "text-olive" : "text-rust"
+                      }`}
+                    >
+                      {score} / 100
+                    </p>
+                  )}
+
+                  {a.ai_feedback ? (
+                    <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+                      {a.ai_feedback as string}
+                    </p>
+                  ) : null}
+
+                  {keyPoints.length > 0 ? (
+                    <ul className="mt-2 list-disc space-y-0.5 pl-5">
+                      {keyPoints.map((k) => (
+                        <li key={k} className="text-xs text-ink-soft">
+                          {k}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      ) : null}
+
       <Card className="space-y-3">
         <h2 className="font-serif text-lg font-semibold text-ink">{az.result.mistakes}</h2>
-        {wrong.length === 0 ? (
+        {closedWrong.length === 0 ? (
           <p className="text-sm text-ink-soft">{az.exam.allCorrect}</p>
         ) : (
           <ul className="space-y-4">
-            {wrong.map((a) => {
+            {closedWrong.map((a) => {
               const q = byId.get(a.question_id as string);
               if (!q) return null;
               const options = (q.options as string[] | null) ?? null;
