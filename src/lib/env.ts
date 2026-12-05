@@ -9,6 +9,17 @@ const schema = z.object({
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20),
   GEMINI_API_KEY: z.string().min(20),
   GEMINI_MODEL: z.string().min(3),
+  /**
+   * Sual uretimi ucun AYRI model.
+   *
+   * Sebeb olculdu (05.12.2026): pulsuz katmanda hed GUNDE 20 istek, amma
+   * MODEL BASINA. Transkript bir dersde ~6 istek tutur; suallar da eyni
+   * modelden istense gunde 1-2 ders olardi. Ayri model ile hər iki qol
+   * oz 20-sinden xerclenir, gunde 3 ders qalir.
+   *
+   * Verilmezse esas model isledilir.
+   */
+  GEMINI_QUESTIONS_MODEL: z.string().min(3).optional(),
   ADMIN_EMAIL: z.email(),
   // Serverin ozunu cagirmasi ucun gizli acar: transkript zinciri bir
   // ucdan o birini tetikleyir, brauzere ehtiyac qalmir.
@@ -26,6 +37,7 @@ const parsed = schema.safeParse({
   SUPABASE_SERVICE_ROLE_KEY: clean(process.env.SUPABASE_SERVICE_ROLE_KEY),
   GEMINI_API_KEY: clean(process.env.GEMINI_API_KEY),
   GEMINI_MODEL: clean(process.env.GEMINI_MODEL),
+  GEMINI_QUESTIONS_MODEL: clean(process.env.GEMINI_QUESTIONS_MODEL) || undefined,
   ADMIN_EMAIL: clean(process.env.ADMIN_EMAIL),
   INTERNAL_TASK_KEY: clean(process.env.INTERNAL_TASK_KEY),
 });
@@ -37,6 +49,9 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+/** Sual uretimi ucun model: ayri verilmeyibse esas model. */
+export const questionsModel = env.GEMINI_QUESTIONS_MODEL ?? env.GEMINI_MODEL;
 
 /** Admin e-poctu her zaman kicik herflerle muqayise olunur. */
 export const adminEmail = env.ADMIN_EMAIL.toLowerCase();

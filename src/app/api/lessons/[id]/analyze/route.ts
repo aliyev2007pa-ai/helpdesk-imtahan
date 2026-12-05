@@ -125,7 +125,7 @@ export async function POST(
   }
 
   // Plan Bolum 6.7: gunluk cagiri hedi — sehv bir dovre kotani yandirmasin.
-  if (!(await underDailyLimit())) {
+  if (!(await underDailyLimit("analyze"))) {
     return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
   }
 

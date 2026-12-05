@@ -335,6 +335,122 @@ Gunluk had kontrolu kilitten ONCE calistigi icin kota dolu oldugu gun
 endpoint `429`'da duruyor, kilit koduna hic gelmiyor. Kota donunce gercek
 bir derste loglardan dogrulanacak.
 
+### Faz 3 - kod hazir, gercek derste denenmedi
+
+Yapilanlar: `frames` storage kovasi + politikalar, tarayicida kare kesme,
+`questions` tablosu + RLS, sunucu tarafli soru zinciri, ders sayfasinda
+fotograf galerisi ve admin icin soru listesi.
+
+#### Kareler neden tarayicida kesiliyor
+
+Video dosyasi **yalnizca telefonda** var. Gemini'nin Files API'si yuklenen
+dosyanin baytlarini geri vermiyor, Supabase'in ucretsiz 1 GB'i ise bir
+dersin videosunu (~500 MB) tutmuyor. Yani sunucunun videoya erisimi yok.
+
+Bu, islemin **tek** sayfa acik gerektiren parcasi. Onun icin sira soyle
+kuruldu: yukleme bitince `analyze` cagrilir (~1 dk), **hemen ardindan**
+kareler kesilir (~1-2 dk) ve o anda transkript zinciri zaten sunucuda
+paralel calisiyor. Yani kullanici yalnizca yukleme + ~2 dakika sayfayi
+acik tutar; sonrasinda telefonu kapatabilir, transkript ve sorular
+sunucuda tamamlanir.
+
+Sayfa kapanmissa File nesnesi kaybolur: ders sayfasinda "eyni videonu
+yenidən seçin" dugmesi cikar ve yalniz **eksik** kareler kesilir, video
+yeniden yuklenmez.
+
+Kare olculeri: en uzun kenar 1280 px, WebP kalite 0.75 (tipik 40-120 KB).
+Kova gizli (`public = false`), goruntuler imzali adresle gosteriliyor,
+`image/webp` ve `image/jpeg` disindaki tur reddediliyor (olculdu: `video/mp4`
+yuklemesi `415 invalid_mime_type`).
+
+`next/image` **kullanilmiyor**: Vercel'in ucretsiz katmaninda goruntu
+optimizasyonu ayda 1000 kaynak gorselle sinirli — 150 ders x ~20 kare onu
+hemen asar. Kareler zaten kesilirken kuculttugu icin gereksiz.
+
+#### Iki kol bulusmasi
+
+Transkript sunucuda, kareler tarayicida paralel gider. Soru adimi
+**ikisi de** bitince baslar; hangisi sonra biterse o baslatir:
+
+- transkript biterken kareler hazirsa → `status = generating_questions` ve
+  soru zinciri baslar; degilse `capturing_frames`'de bekler.
+- `frames-done` ucu kareleri isaretler; transkript hazirsa soru zincirini
+  baslatir.
+
+Erken cagri zararsiz: soru ucu `{waiting: true, needsTranscript, needsFrames}`
+donup hicbir sey yapmaz (canlida dogrulandi). Iki es zamanli cagri da
+zararsiz: `questions_run_id` kilidi yalniz birini gecirir.
+
+#### Soru uretimi ayri modelde
+
+`GEMINI_QUESTIONS_MODEL` = `gemini-3.7-flash`.
+
+Gunluk 20 istek haddi **model basina** oldugu icin sorular ayri modele
+verildi: boylece transkript kotasini yemiyor ve gunde 3 ders hizi korunuyor.
+Sayac da model basina ayrildi (`analyze`+`transcript` bir grup,
+`questions`+`grade` otekisi).
+
+Model secimi olculdu (2026-12-05), ayni gercek video ve ayni istemle:
+
+| Model | Sure | Azerice | Sorular |
+|---|---|---|---|
+| `gemini-3.5-flash-lite` | **2,4 sn** | diakritiksiz ("nedir", "meqsedi") | celdiriciler zayif |
+| `gemini-3.7-flash` | 92,5 sn | **tam dogru** ("məqsəd nədir") | 4 inandirici sik, dogru sik yeri rastgele |
+
+Hiz pahasina `3.7-flash` secildi: arayuz beklemiyor (is sunucuda), ama
+Azericenin dogru yazilmasi sartti.
+
+#### Video, grubun zaman araligiyla sinirlandiriliyor
+
+`3.7-flash` 2 dakikalik videoyu 92 saniyede isliyor. Her kavram grubu icin
+44 dakikalik videonun tamamini gondermek tek cagriyi Vercel'in 300
+saniyesinin uzerine cikarir ve videoyu 5 kez yeniden isletirdi.
+
+Kavramlar zamana gore sirali oldugu icin bir grup ardisik bir araliga
+dusuyor. O yuzden yalniz o aralik gonderiliyor (`videoMetadata` ile,
+oncesine 60 sn / sonrasina 120 sn pay; son grup videonun sonuna kadar).
+Transkript de ayni araliga dusen dilimlerle sinirli — tum 40.000 karakteri
+her cagrida gondermek modeli aralik disi bilgiye cekiyor. Cagri zaman
+haddi bu adimda 240 sn.
+
+#### Guvenlik
+
+`questions` tablosunda **okuma yalniz admine acik**. Plandaki "giris yapmis
+herkes okur" kurali burada degistirildi: tabloda `correct_answer`,
+`key_points` ve `explanation` var; ogrenci kendi oturumuyla tabloyu
+dogrudan okuyabilse butun dogru cevaplari cekerdi (plan Faz 4 guvenlik
+sartina aykiri). Imtahan ekrani sorulari sunucudan alacak ve sunucu dogru
+cevabi silip gonderecek. Kareler ogrenciye acik — imtahanda gorulmeli.
+
+Olculdu (2026-12-05):
+
+| Yoxlama | Netice |
+|---|---|
+| anon `questions` okuma / yazma | 401 / 401 |
+| anon `frames` okuma | 401 |
+| anon `frames` kovasi listesi | `[]` |
+| anon kovaya yukleme | 403 RLS |
+| imzasiz goruntu okuma | 400 |
+| imzali goruntu okuma | 200 |
+| ogrenci (admin olmayan) `questions` okuma | **0 satir** |
+| ogrenci `questions` update / delete | **0 satir** |
+| ogrenci `frames` okuma | 26 satir (olmasi gereken) |
+| `/questions`, `/frames-done` girissiz | 401 / 401 |
+| `/questions` yad ic anahtar | 401 |
+| bozuk `runId` / `group` | 400 / 400 |
+
+#### Henuz dogrulanmayanlar
+
+- **Kare kesme gercek bir videoda hic calismadi.** Telefon ve video dosyasi
+  gerekiyor; kod yazildi, derlendi, dagitildi ama bir kez bile gercek kare
+  uretmedi. iOS Safari'de gizli `<video>` uzerinde `seek` + `canvas`
+  cizimi ilk denemede sorun cikarabilir.
+- **Soru uretimi uctan uca hic kosmadi.** Soru adimi bitmis transkript
+  istiyor, transkript ise esas modelin kotasini istiyor — o kota bugun
+  dolu. Yalniz randevu muhafizesi ve girdi dogrulamasi canlida test edildi.
+- Plandaki "2 gercek ders uzerinde soru kalite kontrolu" (Faz 3 adim 6)
+  **yapilmadi**. Kota donunce yapilacak; istem oradan duzeltilecek.
+
 ### Sonraki fazlar
 
 - [x] Faz 2 — video yükleme ve analiz

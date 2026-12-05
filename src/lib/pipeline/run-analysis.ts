@@ -1,4 +1,5 @@
 import { az } from "@/lib/i18n/az";
+import { captureFrames } from "@/lib/pipeline/capture-frames";
 
 /** Gemini mesgul olanda nece defe yeniden cehd edilsin ve ara ne qeder. */
 export const ATTEMPTS = 10;
@@ -103,24 +104,33 @@ async function keepScreenAwake(): Promise<() => void> {
  */
 export async function runAnalysis(opts: {
   lessonId: string;
+  /**
+   * Kadrlari kesmek ucun lazimdir: video fayli yalniz brauzerdedir.
+   * "Tehlili yeniden baslat" yolunda fayl yoxdur — o zaman kadr addimi
+   * atlanir, ders `capturing_frames`-de qalir ve ders sehifesinde
+   * "eyni videonu yeniden secin" duymesi gorunur.
+   */
+  file?: File;
   onNote: (note: string) => void;
   signal?: AbortSignal;
 }): Promise<void> {
-  const { lessonId, onNote, signal } = opts;
   const releaseWakeLock = await keepScreenAwake();
 
   try {
-    await runSteps(lessonId, onNote, signal);
+    await runSteps(opts);
   } finally {
     releaseWakeLock();
   }
 }
 
-async function runSteps(
-  lessonId: string,
-  onNote: (note: string) => void,
-  signal?: AbortSignal,
-): Promise<void> {
+async function runSteps(opts: {
+  lessonId: string;
+  file?: File;
+  onNote: (note: string) => void;
+  signal?: AbortSignal;
+}): Promise<void> {
+  const { lessonId, file, onNote, signal } = opts;
+
   onNote(az.pipeline.analyzing);
   await callWithRetry({
     url: `/api/lessons/${lessonId}/analyze`,
@@ -129,8 +139,38 @@ async function runSteps(
     signal,
   });
 
-  // Transkript bundan sonra SERVERDE yurudulur (zencir ozunu cagirir).
-  // Brauzerin gozlemesine ehtiyac yoxdur; ders sehifesi veziyyeti
-  // her 5 saniyede bir yenileyir.
+  // Transkript bu andan SERVERDE yurudulur (zencir ozunu cagirir) ve
+  // brauzeri gozletmir. Ona gore burada derhal kadrlara kecirik: iki qol
+  // paralel isleyir.
+  //
+  // Kadrlar emalin YEGANE hissesidir ki, sehifenin aciq qalmasini teleb
+  // edir — video fayli yalniz burada var. Ona gore en qisa yolla, tehlil
+  // bitene kimi gozlemeden islenir.
+  if (!file) {
+    // Fayl yoxdur: kadrlar kesile bilmez. Transkript serverde davam edir.
+    onNote(az.pipeline.transcribing);
+    return;
+  }
+
+  onNote(az.pipeline.capturingFrames);
+  const { done, total } = await captureFrames({
+    lessonId,
+    file,
+    signal,
+    onProgress: (d, t) =>
+      onNote(t > 0 ? `${az.pipeline.capturingFrames} (${d}/${t})` : az.pipeline.capturingFrames),
+  });
+
+  // Kadrlar hazirdir: server xeber alir ve transkript de bitibse sual
+  // zencirini baslatir. Catismayan kadr varsa ucu "pending" qaytarir ve
+  // ders sehifesinde "eyni videonu yeniden secin" duymesi gorunur.
+  await fetch(`/api/lessons/${lessonId}/frames-done`, {
+    method: "POST",
+    signal,
+  }).catch(() => {});
+
+  if (done < total) throw new AnalysisError(az.errors.frameCaptureFailed);
+
+  // Qalan is serverde: transkript ve suallar. Telefon baglana biler.
   onNote(az.pipeline.transcribing);
 }

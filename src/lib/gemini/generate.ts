@@ -30,13 +30,24 @@ export async function generateJson(opts: {
   responseSchema: unknown;
   maxOutputTokens?: number;
   /**
-   * Olculdu (05.12.2026): Gemini eyni transkript istegini bezen
-   * `finishReason: RECITATION` ile bos qaytarir — uzun soze-soz metni
-   * "ezberden aktarma" sayir. Eyni istegi eyni ayarla tekrarlamaq eyni
-   * neticeni verir, ona gore yeniden cehdlerde temperatur qaldirilir:
-   * fergli ornekleme yolu filtri adeten kecir.
+   * Olculdu (05.12.2026): RECITATION filtri TESADUFIDIR — eyni dilim
+   * ucun 0.2 kecdi, 0.35 kecdi, 0.5 dusdu; eyni dilim eyni ayarla evvel
+   * iki defe dusub sonra kecmisdi. Yeni temperaturu qaldirmaq derman
+   * deyil, derman yeniden cehddir. Transkriptde temperatur asagi
+   * saxlanilir: yuksek temperatur modeli metn uydurmaga sovq edir.
    */
   temperature?: number;
+  /**
+   * Hansi model. Verilmezse esas model.
+   * Sual uretimi ayri modele verilir, cunki gunluk hed model basinadir.
+   */
+  model?: string;
+  /**
+   * Bu cagirisa verilen vaxt. Verilmezse 110 saniye.
+   * Sual addiminda daha boyuk deyer lazimdir: olculdu (05.12.2026),
+   * `gemini-3.7-flash` 2 deqiqelik video ucun 92 saniye cekir.
+   */
+  timeoutMs?: number;
 }): Promise<unknown> {
   const body = {
     contents: [{ role: "user", parts: opts.parts }],
@@ -49,11 +60,12 @@ export async function generateJson(opts: {
   };
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), CALL_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? CALL_TIMEOUT_MS);
 
   let res: Response;
   try {
-    res = await fetch(`${BASE}/v1beta/models/${env.GEMINI_MODEL}:generateContent`, {
+    const model = opts.model ?? env.GEMINI_MODEL;
+    res = await fetch(`${BASE}/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: {
         "x-goog-api-key": env.GEMINI_API_KEY,

@@ -77,6 +77,7 @@ export function PipelineProvider({ children }: { children: ReactNode }) {
 
         await runAnalysis({
           lessonId: input.lessonId,
+          file: input.file,
           signal: controller.signal,
           onNote: (message) =>
             setJob({ ...base, phase: "analyzing", percent: 100, message }),

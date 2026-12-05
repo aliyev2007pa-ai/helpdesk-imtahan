@@ -4,6 +4,9 @@ import { Card, PageTitle } from "@/components/ui";
 import { LessonStatusRefresher } from "@/components/LessonStatusRefresher";
 import { RetryAnalyzeButton } from "@/components/RetryAnalyzeButton";
 import { ResumeTranscriptButton } from "@/components/ResumeTranscriptButton";
+import { ReselectVideoButton } from "@/components/ReselectVideoButton";
+import { FrameGallery, type GalleryFrame } from "@/components/FrameGallery";
+import { QuestionList, type AdminQuestion } from "@/components/QuestionList";
 import { az } from "@/lib/i18n/az";
 
 type Status = keyof typeof az.lessons.status;
@@ -46,6 +49,7 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
     { count: frameCount },
     { count: segmentCount },
     { data: lastSegment },
+    { data: frameRows },
   ] = await Promise.all([
     supabase
       .from("concepts")
@@ -64,7 +68,79 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase
+      .from("frames")
+      .select("id, caption, timestamp_seconds, storage_path")
+      .eq("lesson_id", id)
+      .order("timestamp_seconds", { ascending: true }),
   ]);
+
+  // Suallar siyahisinda dogru cavablar var: yalniz admine gosterilir.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const { data: profile } = user
+    ? await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
+    : { data: null };
+  const isAdmin = profile?.role === "admin";
+
+  // --- Sekiller -----------------------------------------------------------
+  // Kova gizlidir: unvanlar imzalanir. Bir saat kifayetdir, sehife onsuz da
+  // her istekde yeniden qurulur.
+  const withPath = (frameRows ?? []).filter((f) => f.storage_path);
+  let gallery: GalleryFrame[] = [];
+  if (withPath.length > 0) {
+    const { data: signed } = await supabase.storage
+      .from("frames")
+      .createSignedUrls(
+        withPath.map((f) => f.storage_path as string),
+        60 * 60,
+      );
+    const urlByPath = new Map(
+      (signed ?? []).map((u) => [u.path ?? "", u.signedUrl as string]),
+    );
+    gallery = withPath
+      .map((f) => ({
+        id: f.id as string,
+        url: urlByPath.get(f.storage_path as string) ?? "",
+        caption: (f.caption as string | null) ?? null,
+        timestampSeconds: Number(f.timestamp_seconds),
+      }))
+      .filter((f) => f.url);
+  }
+
+  const framesTotal = frameRows?.length ?? 0;
+  const framesDone = withPath.length;
+  // Kadrlar yalniz brauzerde kesile biler; sehife baglanibsa yarimciq qalir.
+  const canReselectVideo = framesTotal > 0 && framesDone < framesTotal;
+
+  // --- Suallar (yalniz admin gorur: burada dogru cavablar da var) ---------
+  const { data: questionRows } = isAdmin
+    ? await supabase
+        .from("questions")
+        .select(
+          "id, type, source, difficulty, prompt, options, correct_answer, explanation, evidence_seconds, is_active, topics(name)",
+        )
+        .eq("lesson_id", id)
+        .order("created_at", { ascending: true })
+    : { data: null };
+
+  const questions: AdminQuestion[] = (questionRows ?? []).map((q) => {
+    const topic = Array.isArray(q.topics) ? q.topics[0] : q.topics;
+    return {
+      id: q.id as string,
+      type: q.type as AdminQuestion["type"],
+      source: q.source as AdminQuestion["source"],
+      difficulty: q.difficulty as AdminQuestion["difficulty"],
+      prompt: q.prompt as string,
+      options: (q.options as string[] | null) ?? null,
+      correctAnswer: q.correct_answer,
+      explanation: q.explanation as string,
+      evidenceSeconds: (q.evidence_seconds as number | null) ?? null,
+      isActive: q.is_active as boolean,
+      topicName: (topic?.name as string | undefined) ?? null,
+    };
+  });
 
   // Mətn dilimlere bolunur (10 deqiqelik). Bir hissesi hazirdirsa, hamisini
   // yeniden etmek lazim deyil — qaldigi yerden davam etmek olar.
@@ -130,6 +206,16 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
         </Card>
       ) : null}
 
+      {canReselectVideo ? (
+        <Card className="space-y-2">
+          <ReselectVideoButton
+            lessonId={lesson.id}
+            done={framesDone}
+            total={framesTotal}
+          />
+        </Card>
+      ) : null}
+
       {canRetryAnalyze ? (
         <Card className="space-y-2">
           <p className="text-sm text-ink-soft">{az.lessons.retryAnalyzeHint}</p>
@@ -170,6 +256,22 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
               );
             })}
           </ul>
+        </Card>
+      ) : null}
+
+      {gallery.length > 0 ? (
+        <Card className="space-y-3">
+          <h2 className="font-serif text-lg font-semibold text-ink">{az.lessons.frames}</h2>
+          <FrameGallery frames={gallery} />
+        </Card>
+      ) : null}
+
+      {isAdmin && questions.length > 0 ? (
+        <Card className="space-y-3">
+          <h2 className="font-serif text-lg font-semibold text-ink">
+            {questions.length} {az.lessons.questionCount}
+          </h2>
+          <QuestionList questions={questions} />
         </Card>
       ) : null}
 

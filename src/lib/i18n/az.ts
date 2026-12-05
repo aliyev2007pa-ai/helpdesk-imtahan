@@ -96,6 +96,17 @@ export const az = {
     reselectVideo: "Davam etmək üçün eyni videonu yenidən seçin",
     duplicate: "Bu dərs artıq var — yenidən emal edilsin?",
     empty: "Hələ dərs yüklənməyib.",
+    noFrames: "Bu dərsdən şəkil kəsilməyib.",
+    noQuestions: "Bu dərs üçün hazırda sual yoxdur.",
+    framesPending: "Şəkillərin bir hissəsi hələ kəsilməyib.",
+    questionTypes: {
+      mcq: "Çoxvariantlı",
+      image_mcq: "Şəkilli",
+      true_false: "Doğru / səhv",
+      open: "Açıq",
+    },
+    difficulty: { 1: "asan", 2: "orta", 3: "çətin" },
+    inactive: "Passiv",
     status: {
       uploading: "Yüklənir",
       analyzing: "Təhlil olunur",
@@ -157,6 +168,7 @@ export const az = {
 
   settings: {
     geminiToday: "Bugünkü Gemini sorğuları",
+    geminiQuestions: "Sual modeli",
     title: "Parametrlər",
     profile: "Profil",
     invites: "Dəvətlər",
@@ -176,6 +188,10 @@ export const az = {
     analyzing: "Təhlil olunur",
     retrying: "Gemini məşğuldur, yenidən cəhd edilir",
     transcribing: "Dərsin mətni çıxarılır",
+    capturingFrames: "Şəkillər kəsilir",
+    generatingQuestions: "Suallar hazırlanır",
+    framesKeepOpen:
+      "Şəkillər kəsilir — bu hissə bitməmiş səhifəni bağlamayın. Sonra telefonu bağlaya bilərsiniz.",
     cancelled: "ləğv edildi",
     done: "Hazırdır",
     error: "Alınmadı",
@@ -196,6 +212,8 @@ export const az = {
       "Videonun formatı açıla bilmədi. Dərsi MP4 formatında yükləyin.",
     notAllowed: "Bu əməliyyat üçün icazəniz yoxdur.",
     notFound: "Tapılmadı.",
+    frameCaptureFailed:
+      "Şəkillər kəsilə bilmədi. Eyni videonu yenidən seçib cəhd edin.",
     alreadyRunning:
       "Bu dərs üzərində iş artıq davam edir. Bir az gözləyin.",
   },

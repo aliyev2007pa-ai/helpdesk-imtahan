@@ -8,11 +8,8 @@ import { GeminiError } from "@/lib/gemini/files";
 import { env } from "@/lib/env";
 import { selfOrigin } from "@/lib/self-origin";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
-import {
-  claimTranscriptRun,
-  renewTranscriptRun,
-  releaseTranscriptRun,
-} from "@/lib/pipeline/transcript-lock";
+import { claimRun, renewRun, releaseRun } from "@/lib/pipeline/chain-lock";
+import { startQuestions } from "@/lib/pipeline/start-questions";
 import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
@@ -131,7 +128,7 @@ async function markFailed(lessonId: string, runId: string): Promise<void> {
     .from("lessons")
     .update({ status: "failed", failed_step: "transcript", error_message: az.common.error })
     .eq("id", lessonId);
-  await releaseTranscriptRun(lessonId, runId);
+  await releaseRun("transcript", lessonId, runId);
 }
 
 export async function POST(
@@ -175,6 +172,7 @@ export async function POST(
 
   const duration = lesson.duration_seconds as number;
   const total = Math.max(1, Math.ceil(duration / SEGMENT_SECONDS));
+  const origin = selfOrigin(request);
 
   // Index verilmeyibse ilk catismayan dilimden davam edirik.
   let index = parsedBody.data.index;
@@ -190,14 +188,13 @@ export async function POST(
 
   if (index >= total) {
     // Butun dilimler onsuz da var: bitir ve kilidi sertsiz ac.
-    await finish(id, total, null);
+    await finish(id, total, null, origin);
     return NextResponse.json({ index: total, total, done: true });
   }
 
   const attempt = parsedBody.data.attempt ?? 1;
-  const origin = selfOrigin(request);
 
-  if (!(await underDailyLimit())) {
+  if (!(await underDailyLimit("transcript"))) {
     return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
   }
 
@@ -205,7 +202,7 @@ export async function POST(
   let runId: string;
   if (parsedBody.data.runId) {
     // Zencirin oz halqasi: kilidi tezeleyir.
-    if (!(await renewTranscriptRun(id, parsedBody.data.runId))) {
+    if (!(await renewRun("transcript", id, parsedBody.data.runId))) {
       // Kilid artiq bizim deyil — bu zencir evezlenib (meselen tehlil
       // yeniden baslatilib). Sakitce dayaniriq: dersin veziyyetine
       // toxunmuruq, cunki onu indi baska zencir aparir.
@@ -215,7 +212,7 @@ export async function POST(
     runId = parsedBody.data.runId;
   } else {
     // Yeni zencir: kilid bos ya kohne deyilse basqasi isleyir.
-    const claimed = await claimTranscriptRun(id);
+    const claimed = await claimRun("transcript", id);
     if (!claimed) {
       return NextResponse.json({ error: az.errors.alreadyRunning }, { status: 409 });
     }
@@ -283,7 +280,7 @@ export async function POST(
           await markFailed(id, runId);
         }
       } else {
-        await finish(id, total, runId);
+        await finish(id, total, runId, origin);
       }
     } catch (err) {
       console.error("[transcript] lesson=%s dilim=%d cehd=%d xeta=%s", id, index, attempt,
@@ -312,7 +309,7 @@ export async function POST(
         })
         .eq("id", id);
       // Kilid acilmalidir, yoxsa istifadeci 8 deqiqe gozlemeli olacaq.
-      await releaseTranscriptRun(id, runId);
+      await releaseRun("transcript", id, runId);
     }
   });
 
@@ -326,6 +323,7 @@ async function finish(
   lessonId: string,
   total: number,
   runId: string | null,
+  origin: string,
 ): Promise<void> {
   const supabase = getAdminSupabase();
   const { data: segments } = await supabase
@@ -336,16 +334,27 @@ async function finish(
 
   if ((segments?.length ?? 0) < total) {
     // Natamam: kilidi aciriq ki, ders yerinden davam etdirile bilsin.
-    await releaseTranscriptRun(lessonId, runId);
+    await releaseRun("transcript", lessonId, runId);
     return;
   }
 
   const transcript = (segments ?? []).map((s) => s.text as string).join("\n\n");
+
+  // Kadrlar brauzerde cixarilir ve o qol paralel gedir. Kadrlar artiq
+  // hazirdirsa birbasa sual addimina kecirik; deyilse onlari gozleyirik —
+  // kadrlar bitende `frames-done` ucu sual zencirini ozu baslatacaq.
+  const { data: state } = await supabase
+    .from("lessons")
+    .select("frames_captured_at")
+    .eq("id", lessonId)
+    .maybeSingle();
+  const framesReady = Boolean(state?.frames_captured_at);
+
   await supabase
     .from("lessons")
     .update({
       transcript,
-      status: "capturing_frames",
+      status: framesReady ? "generating_questions" : "capturing_frames",
       failed_step: null,
       error_message: null,
       // Is bitdi: kilid de ayni yazi ile acilir.
@@ -353,4 +362,6 @@ async function finish(
       transcript_lock_at: null,
     })
     .eq("id", lessonId);
+
+  if (framesReady) await startQuestions(origin, lessonId);
 }

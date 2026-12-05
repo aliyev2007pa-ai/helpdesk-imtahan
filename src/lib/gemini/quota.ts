@@ -1,5 +1,6 @@
 import "server-only";
 import { getAdminSupabase } from "@/lib/supabase/server";
+import { env, questionsModel } from "@/lib/env";
 
 /**
  * Gunluk Gemini cagiri hedi.
@@ -23,6 +24,25 @@ export const DAILY_CALL_LIMIT = 18;
  */
 export type UsageKind = "analyze" | "transcript" | "questions" | "grade";
 
+/**
+ * Hed MODEL BASINA oldugu ucun sayac da model basina olmalidir.
+ * Hansi is hansi modelden xerclenir:
+ */
+const MAIN_KINDS: UsageKind[] = ["analyze", "transcript"];
+const QUESTION_KINDS: UsageKind[] = ["questions", "grade"];
+
+/**
+ * Verilen isle EYNI modeli paylasan isler.
+ * Ayri sual modeli verilmeyibse hamisi bir modeldedir — o zaman butun
+ * isler birlikde sayilir, yoxsa hed iki defe xerclenmis olardi.
+ */
+function sharesModelWith(kind: UsageKind): UsageKind[] {
+  if (questionsModel === env.GEMINI_MODEL) {
+    return [...MAIN_KINDS, ...QUESTION_KINDS];
+  }
+  return MAIN_KINDS.includes(kind) ? MAIN_KINDS : QUESTION_KINDS;
+}
+
 export async function recordGeminiUsage(
   kind: UsageKind,
   lessonId: string,
@@ -36,13 +56,14 @@ export async function recordGeminiUsage(
   if (error) console.error("[gemini_usage] yazila bilmedi: %s", error.message);
 }
 
-/** Bugun nece Gemini cagirisi edilib. */
-export async function countToday(): Promise<number> {
+/** Bugun bu isin modelinden nece cagiri edilib. */
+export async function countToday(kind: UsageKind): Promise<number> {
   const today = new Date().toISOString().slice(0, 10);
   const { count, error } = await getAdminSupabase()
     .from("gemini_usage")
     .select("id", { count: "exact", head: true })
-    .eq("day", today);
+    .eq("day", today)
+    .in("kind", sharesModelWith(kind));
 
   if (error) {
     console.error("[gemini_usage] sayila bilmedi: %s", error.message);
@@ -51,7 +72,7 @@ export async function countToday(): Promise<number> {
   return count ?? 0;
 }
 
-/** Hed asilibsa false qaytarir. */
-export async function underDailyLimit(): Promise<boolean> {
-  return (await countToday()) < DAILY_CALL_LIMIT;
+/** Bu isin modelinde hed asilibsa false qaytarir. */
+export async function underDailyLimit(kind: UsageKind): Promise<boolean> {
+  return (await countToday(kind)) < DAILY_CALL_LIMIT;
 }

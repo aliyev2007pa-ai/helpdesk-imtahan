@@ -21,7 +21,11 @@ export default async function SettingsPage() {
   const isAdmin = profile?.role === "admin";
 
   // Plan Bolum 6.7: ayarlar sehifesi bugunku Gemini cagiri sayini gosterir.
-  const todayCalls = isAdmin ? await countToday() : null;
+  // Hed MODEL BASINA oldugu ucun iki sayac var: tehlil+metn bir modelden,
+  // suallar (ayri model verilibse) basqa modelden xerclenir.
+  const mainCalls = isAdmin ? await countToday("transcript") : null;
+  const questionCalls = isAdmin ? await countToday("questions") : null;
+  const splitModels = mainCalls !== questionCalls;
 
   return (
     <div className="space-y-3">
@@ -42,8 +46,13 @@ export default async function SettingsPage() {
         <Card>
           <p className="text-sm text-ink-soft">{az.settings.geminiToday}</p>
           <p className="font-serif text-xl text-ink mt-1">
-            {todayCalls ?? 0} / {DAILY_CALL_LIMIT}
+            {mainCalls ?? 0} / {DAILY_CALL_LIMIT}
           </p>
+          {splitModels ? (
+            <p className="mt-1 text-sm text-ink-soft">
+              {az.settings.geminiQuestions}: {questionCalls ?? 0} / {DAILY_CALL_LIMIT}
+            </p>
+          ) : null}
         </Card>
       ) : null}
 
