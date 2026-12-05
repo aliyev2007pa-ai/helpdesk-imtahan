@@ -35,11 +35,10 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   const fileAlive =
     !!lesson.gemini_file_expires_at &&
     new Date(lesson.gemini_file_expires_at as string) > new Date();
-  const canRetryAnalyze =
-    fileAlive &&
-    (status === "failed"
-      ? lesson.failed_step === "analyze" || lesson.failed_step === "transcript"
-      : status === "analyzing");
+  // Video Google-da durdugu muddetce tehlili yeniden islede bilerik.
+  // Ders bitmeyibse duyme gorunur: "capturing_frames"de ilisib qalmis
+  // ders de bura girir — evvelki kodla tehlil yarimciq bitmis ola biler.
+  const canRetryAnalyze = fileAlive && status !== "ready" && status !== "uploading";
 
   const [{ data: concepts }, { count: frameCount }] = await Promise.all([
     supabase
