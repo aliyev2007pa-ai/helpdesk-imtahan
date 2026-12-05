@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { env } from "@/lib/env";
 
 /**
@@ -9,6 +10,12 @@ import { env } from "@/lib/env";
  * bu client ile edilen her sorgu istifadecinin ozune aiddir.
  */
 export async function getServerSupabase() {
+  // `cacheComponents` acig oldugu ucun Next sehifeleri evvelceden
+  // hazirlamaga calisir; Supabase istemcisi ise seansi yoxlayarken
+  // `Date.now()` oxuyur ve bu her sehife acilisinda xeta verirdi.
+  // `connection()` bu kodun istek aninda islediyini bildirir.
+  await connection();
+
   const cookieStore = await cookies();
 
   return createServerClient(

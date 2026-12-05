@@ -152,6 +152,7 @@ export const az = {
   },
 
   settings: {
+    geminiToday: "Bugünkü Gemini sorğuları",
     title: "Parametrlər",
     profile: "Profil",
     invites: "Dəvətlər",
@@ -183,6 +184,8 @@ export const az = {
   errors: {
     geminiLimit: "Gemini limiti dolub. Bir neçə dəqiqədən sonra yenidən cəhd edin.",
     geminiBusy: "Gemini hazırda məşğuldur.",
+    dailyLimit:
+      "Bugünkü Gemini həddi doldu. Sabah yenidən cəhd edin.",
     uploadFailed: "Video yüklənmədi. Yenidən cəhd edin.",
     videoExpired: "Video müddəti bitdi. Eyni videonu yenidən seçin.",
     videoUnreadable:

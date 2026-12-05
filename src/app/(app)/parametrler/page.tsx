@@ -2,6 +2,7 @@ import { az } from "@/lib/i18n/az";
 import { Card, PageTitle } from "@/components/ui";
 import { LogoutButton } from "@/components/LogoutButton";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { DAILY_CALL_LIMIT } from "@/lib/gemini/quota";
 
 export default async function SettingsPage() {
   const supabase = await getServerSupabase();
@@ -19,6 +20,15 @@ export default async function SettingsPage() {
 
   const isAdmin = profile?.role === "admin";
 
+  // Plan Bolum 6.7: ayarlar sehifesi bugunku Gemini cagiri sayini gosterir.
+  const today = new Date().toISOString().slice(0, 10);
+  const { count: todayCalls } = isAdmin
+    ? await supabase
+        .from("gemini_usage")
+        .select("id", { count: "exact", head: true })
+        .eq("day", today)
+    : { count: null };
+
   return (
     <div className="space-y-3">
       <PageTitle>{az.settings.title}</PageTitle>
@@ -33,6 +43,15 @@ export default async function SettingsPage() {
           {isAdmin ? az.common.admin : az.common.student}
         </p>
       </Card>
+
+      {isAdmin ? (
+        <Card>
+          <p className="text-sm text-ink-soft">{az.settings.geminiToday}</p>
+          <p className="font-serif text-xl text-ink mt-1">
+            {todayCalls ?? 0} / {DAILY_CALL_LIMIT}
+          </p>
+        </Card>
+      ) : null}
 
       <LogoutButton />
     </div>

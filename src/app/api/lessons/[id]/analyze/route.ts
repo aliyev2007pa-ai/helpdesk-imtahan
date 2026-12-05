@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
+import { underDailyLimit } from "@/lib/gemini/quota";
 import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
@@ -119,6 +120,11 @@ export async function POST(
 
   if (lesson.gemini_file_expires_at && new Date(lesson.gemini_file_expires_at) < new Date()) {
     return NextResponse.json({ error: az.errors.videoExpired }, { status: 410 });
+  }
+
+  // Plan Bolum 6.7: gunluk cagiri hedi — sehv bir dovre kotani yandirmasin.
+  if (!(await underDailyLimit(supabase))) {
+    return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
   }
 
   await supabase.from("lessons").update({ status: "analyzing" }).eq("id", id);
