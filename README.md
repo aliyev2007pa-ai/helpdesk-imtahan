@@ -32,7 +32,9 @@ npm run dev
 | `SUPABASE_SERVICE_ROLE_KEY` | **sadece sunucu** |
 | `GEMINI_API_KEY` | **sadece sunucu** |
 | `GEMINI_MODEL` | sunucu (model adı koda gömülmez) |
+| `GEMINI_QUESTIONS_MODEL` | sunucu (isteğe bağlı; soru üretimi için **ayrı** model — günlük sınır model başına olduğu için) |
 | `ADMIN_EMAIL` | sunucu (ilk admin hesabı) |
+| `INTERNAL_TASK_KEY` | **sadece sunucu** (sunucunun kendi kendini tetiklemesi) |
 
 ## Notlar
 
@@ -632,6 +634,91 @@ Kavram bazli sinav modu yok (Bolum 6.4'te uc mod var), bu yuzden zayif
 kavramin kisayolu o kavramin **dersinden** sinav aciyor — kavramin
 sorulari zaten o dersin icinde.
 
+### Faz 7 - bitti (davet, telefon uygulamasi hissi, cila)
+
+#### Davet yonetimi
+
+`/parametrler` sayfasinda admin e-posta ekleyip silebiliyor
+(`POST` / `DELETE /api/invites`). Rol her istekte **bazadan** okunuyor;
+bilesenin ekranda gorunmesi tek basina izin demek degil.
+
+**Kullanilmis davet silinmiyor.** Silmek kimsenin girisini kapatmaz
+(hesap zaten acilmis), ama "kimi kim davet etti" izini yok eder — o
+yuzden `used_at is null` sarti var ve kullanilmis satirda "Sil" dugmesi
+hic cikmiyor.
+
+| Deneme | Sonuc |
+|---|---|
+| `POST /api/invites` girissiz | 401 |
+| `DELETE /api/invites` girissiz | 401 |
+| `PATCH /api/lessons/[id]` girissiz | 401 |
+| ayni e-posta ikinci kez | 409 "artıq dəvət olunub" |
+| kullanilmis daveti silmek | 409 |
+
+#### PWA
+
+`src/app/manifest.ts` -> `/manifest.webmanifest`, `display: standalone`,
+tema ve arka plan rengi krem (`#f6f0e1`). Ikonlar `public/icons/`:
+192, 512, maskable 512 ve Apple icin 180.
+
+Ikonlar **kutuphanesiz** uretildi: piksel piksel cizilip `zlib` ile PNG
+olarak yazildi (`teal` zemin, krem onay isareti, hardal cizgi). Dort
+dosya toplam **5,1 KB**. Maskable surumde koseler kesilmiyor (Android
+ikonu kirparken yazi kaybolmasin diye).
+
+**Onemli ayrinti:** `src/proxy.ts` icindeki matcher `manifest.webmanifest`
+ve `icons/` yollarini giris kontrolunun disinda tutuyor. Tutmasaydi
+manifest `/giris`'e yonlendirilir ve telefon ikonu bulamazdi.
+
+| Deneme | Sonuc |
+|---|---|
+| `/manifest.webmanifest` girissiz | 200 `application/manifest+json` |
+| 4 ikon dosyasi girissiz | 200 `image/png` |
+
+#### Admin: ders basligini duzeltme
+
+Gemini basligi bazen yarim cikariyor. `PATCH /api/lessons/[id]` sadece
+**baslik** alanini degistiriyor — ders numarasi, durum, metin ve sorular
+degismiyor. Dugme yalniz admine gorunuyor, uc yine de rolu dogruluyor.
+
+#### Bos durumlar
+
+Metinler yonlendirici: ders yokken admin "ilk dersin videosunu yukleyin"
+gorur, ogrenci "admin ders yukledikten sonra burada gorunecek" gorur;
+analiz sayfasi "bir imtahan verin" der; ana sayfada hic ders yoksa ayri
+bir not cikar.
+
+#### Hiz olcumu (gercek olcum, Lighthouse DEGIL)
+
+Lighthouse calistirilamadi: bu makinede Chrome CLI yok ve sayfalarin
+hepsi **giris istiyor** — Lighthouse giris yapmis sayfalara ulasamaz.
+Onun yerine dagitilmis siteyi tarayicida acip **Performance API**
+sayilarini olctum (`/qeydiyyat`, halka acik sayfa):
+
+| Olcum | Deger |
+|---|---|
+| TTFB | 63 ms |
+| First Contentful Paint | 1,07 sn |
+| `load` olayi | 0,89 sn |
+| Cumulative Layout Shift | **0** |
+| istek sayisi | 16 |
+| JavaScript (acilmis) | 487 KB |
+| sriftler | 417 KB |
+| konsol hatasi | yok |
+
+**Sriftler agir ve bu bilerek boyle kaldi.** `Noto Sans` + `Noto Serif`
+`latin-ext` ile birlikte 417 KB tutuyor (`ə` harfi `latin` altkumesinde
+yok, `latin-ext` zorunlu). `weight: [...]` vermeyi denedim — **hicbir
+sey degismedi**, cunku Google bu aileleri degisken (variable) sriftt
+olarak veriyor ve Next ayni dosyalari indiriyor; dagitilan dosya
+adlari/boyutlari birebir ayni kaldi. 417 KB'i dusurmenin yolu srift
+ailesini degistirmek, o ise **gorunus karari** — kullaniciya sorulmadan
+yapilmadi. `display: swap` sayesinde sriftler ilk boyamayi
+engellemiyor ve CLS 0.
+
+**Lighthouse >= 90 hedefi dogrulanmadi.** Girisli sayfalarda testi
+kullanici kendi telefonundan yapmali.
+
 ### Sizmis sifre korumasi (Pro plan yerine kendimiz)
 
 Supabase'in advisor'i "Leaked Password Protection Disabled" uyarisi veriyor.
@@ -739,4 +826,4 @@ bazaya `9999` numarali "SINAQ" dersi kuruldu: 6 soru (2 cok variantli,
 - [x] Faz 4 — tek ders sınavı ve sonuç
 - [x] Faz 5 — açık uçlu sorular, karışık sınav, Səhvlərim
 - [x] Faz 6 — analiz sayfası
-- [ ] Faz 7 — davet yönetimi, PWA, cila
+- [x] Faz 7 — davet yönetimi, PWA, cila (Lighthouse ölçümü hariç)

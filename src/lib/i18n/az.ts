@@ -70,6 +70,8 @@ export const az = {
     quickMistakes: "Səhvlərim",
     processing: "Dərs emal olunur",
     noExamYet: "Hələ imtahan vermədiniz.",
+    noLessonYet:
+      "Hələ dərs yoxdur. Bir dərs yüklədikdən sonra imtahan verə bilərsiniz.",
   },
 
   lessons: {
@@ -102,6 +104,10 @@ export const az = {
     reselectVideo: "Davam etmək üçün eyni videonu yenidən seçin",
     duplicate: "Bu dərs artıq var — yenidən emal edilsin?",
     empty: "Hələ dərs yüklənməyib.",
+    emptyAdmin:
+      "Hələ dərs yüklənməyib. İlk dərsin videosunu yükləyin — mətn, şəkillər və suallar avtomatik hazırlanacaq.",
+    emptyStudent:
+      "Hələ dərs yoxdur. Admin dərs yüklədikdən sonra burada görünəcək.",
     noFrames: "Bu dərsdən şəkil kəsilməyib.",
     noQuestions: "Bu dərs üçün hazırda sual yoxdur.",
     framesPending: "Şəkillərin bir hissəsi hələ kəsilməyib.",
@@ -197,13 +203,19 @@ export const az = {
     trend: "Son 30 gün",
     weakConcepts: "Zəif anlayışlar",
     examShortcut: "İmtahan",
-    empty: "Analiz üçün hələ kifayət qədər məlumat yoxdur.",
+    empty:
+      "Analiz üçün hələ kifayət qədər məlumat yoxdur. Bir imtahan verin — nəticələr burada görünəcək.",
   },
 
   settings: {
     geminiToday: "Bugünkü Gemini sorğuları",
     geminiQuestions: "Sual modeli",
     title: "Parametrlər",
+    inviteBadEmail: "E-poçt ünvanı düzgün deyil.",
+    inviteExists: "Bu e-poçt artıq dəvət olunub.",
+    inviteUsedCannotDelete: "Qeydiyyatdan keçmiş dəvət silinmir.",
+    inviteNone: "Hələ dəvət yoxdur.",
+    invitePending: "Gözləyir",
     profile: "Profil",
     invites: "Dəvətlər",
     inviteEmail: "Dəvət olunacaq e-poçt",

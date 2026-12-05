@@ -1,6 +1,7 @@
 import { az } from "@/lib/i18n/az";
 import { Card, PageTitle } from "@/components/ui";
 import { LogoutButton } from "@/components/LogoutButton";
+import { InviteManager, type InviteRow } from "@/components/InviteManager";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { DAILY_CALL_LIMIT, countToday } from "@/lib/gemini/quota";
 
@@ -26,6 +27,21 @@ export default async function SettingsPage() {
   const mainCalls = isAdmin ? await countToday("transcript") : null;
   const questionCalls = isAdmin ? await countToday("questions") : null;
   const splitModels = mainCalls !== questionCalls;
+
+  // Devet siyahisi: RLS yalniz admine gosterir, ona gore istifadecinin
+  // oz clienti ile oxunur — admin olmayanda bos gelir.
+  const { data: invites } = isAdmin
+    ? await supabase
+        .from("invites")
+        .select("id, email, used_at")
+        .order("created_at", { ascending: false })
+    : { data: null };
+
+  const inviteRows: InviteRow[] = (invites ?? []).map((i) => ({
+    id: i.id as string,
+    email: i.email as string,
+    usedAt: (i.used_at as string | null) ?? null,
+  }));
 
   return (
     <div className="space-y-3">
@@ -53,6 +69,15 @@ export default async function SettingsPage() {
               {az.settings.geminiQuestions}: {questionCalls ?? 0} / {DAILY_CALL_LIMIT}
             </p>
           ) : null}
+        </Card>
+      ) : null}
+
+      {isAdmin ? (
+        <Card className="space-y-3">
+          <h2 className="font-serif text-lg font-semibold text-ink">
+            {az.settings.invites}
+          </h2>
+          <InviteManager initial={inviteRows} />
         </Card>
       ) : null}
 

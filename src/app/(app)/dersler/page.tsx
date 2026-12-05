@@ -49,7 +49,9 @@ export default async function LessonsPage() {
       </div>
 
       {rows.length === 0 ? (
-        <EmptyState text={az.lessons.empty} />
+        <EmptyState
+          text={isAdmin ? az.lessons.emptyAdmin : az.lessons.emptyStudent}
+        />
       ) : (
         <ul className="space-y-2">
           {rows.map((lesson) => (

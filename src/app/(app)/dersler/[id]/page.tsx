@@ -5,6 +5,7 @@ import { LessonStatusRefresher } from "@/components/LessonStatusRefresher";
 import { RetryAnalyzeButton } from "@/components/RetryAnalyzeButton";
 import { ResumeTranscriptButton } from "@/components/ResumeTranscriptButton";
 import { ReselectVideoButton } from "@/components/ReselectVideoButton";
+import { EditLessonTitle } from "@/components/EditLessonTitle";
 import { FrameGallery, type GalleryFrame } from "@/components/FrameGallery";
 import { QuestionList, type AdminQuestion } from "@/components/QuestionList";
 import { az } from "@/lib/i18n/az";
@@ -174,6 +175,11 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
       <PageTitle>
         {lesson.title ?? `${az.pipeline.lesson} ${lesson.lesson_number}`}
       </PageTitle>
+
+      {/* Gemini basligi bezen yarimciq cixarir — admin duzelde biler. */}
+      {isAdmin ? (
+        <EditLessonTitle lessonId={lesson.id} current={lesson.title as string | null} />
+      ) : null}
 
       <Card className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
         <span className="text-ink-soft">

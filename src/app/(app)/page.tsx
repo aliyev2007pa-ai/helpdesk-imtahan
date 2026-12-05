@@ -79,6 +79,12 @@ export default async function HomePage() {
         </Card>
       </div>
 
+      {overall && overall.total === 0 ? (
+        <Card>
+          <p className="text-sm text-ink-soft">{az.home.noLessonYet}</p>
+        </Card>
+      ) : null}
+
       <div className="grid gap-2">
         <Link
           href="/dersler/yeni"
