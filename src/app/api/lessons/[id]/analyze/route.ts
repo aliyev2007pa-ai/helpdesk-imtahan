@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
+import { env } from "@/lib/env";
 import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
@@ -97,7 +98,7 @@ function buildPrompt(existingTopics: string[]): string {
 
 /** Bolum 6.2 addim 3: Gemini cagirisi #1 — tehlil. */
 export async function POST(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const admin = await requireAdmin();
@@ -248,6 +249,20 @@ export async function POST(
     .eq("id", id);
 
   await recordGeminiUsage("analyze", id, true);
+
+  // Transkript zenciri serverde baslayir: brauzerin acig qalmasina
+  // ehtiyac yoxdur, telefon baglansa da is davam edir.
+  const origin = new URL(request.url).origin;
+  after(() => {
+    void fetch(`${origin}/api/lessons/${id}/transcript`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-internal-key": env.INTERNAL_TASK_KEY,
+      },
+      body: JSON.stringify({ index: 0, attempt: 1 }),
+    }).catch((err) => console.error("[analyze] transkript baslamadi: %s", err));
+  });
 
   return NextResponse.json({
     conceptCount: analysis.concepts.length,

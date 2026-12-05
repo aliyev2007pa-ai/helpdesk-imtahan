@@ -129,21 +129,8 @@ async function runSteps(
     signal,
   });
 
-  // Transkript dilim-dilim. Nece dilim oldugunu birinci cavab deyir.
-  for (let index = 0; ; index++) {
-    const note = `${az.pipeline.transcribing} (${index + 1}…)`;
-    onNote(note);
-
-    const data = (await callWithRetry({
-      url: `/api/lessons/${lessonId}/transcript`,
-      body: { index },
-      note,
-      onNote,
-      signal,
-    })) as { index: number; total: number; done: boolean } | null;
-
-    if (!data) throw new AnalysisError(az.common.error);
-    onNote(`${az.pipeline.transcribing} (${index + 1}/${data.total})`);
-    if (data.done || index + 1 >= data.total) return;
-  }
+  // Transkript bundan sonra SERVERDE yurudulur (zencir ozunu cagirir).
+  // Brauzerin gozlemesine ehtiyac yoxdur; ders sehifesi veziyyeti
+  // her 5 saniyede bir yenileyir.
+  onNote(az.pipeline.transcribing);
 }

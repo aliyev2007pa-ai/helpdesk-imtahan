@@ -10,6 +10,9 @@ const schema = z.object({
   GEMINI_API_KEY: z.string().min(20),
   GEMINI_MODEL: z.string().min(3),
   ADMIN_EMAIL: z.email(),
+  // Serverin ozunu cagirmasi ucun gizli acar: transkript zinciri bir
+  // ucdan o birini tetikleyir, brauzere ehtiyac qalmir.
+  INTERNAL_TASK_KEY: z.string().min(20),
 });
 
 // Deyerin sonunda bosluq ve ya satir sonu simvolu bir cox panelde
@@ -24,6 +27,7 @@ const parsed = schema.safeParse({
   GEMINI_API_KEY: clean(process.env.GEMINI_API_KEY),
   GEMINI_MODEL: clean(process.env.GEMINI_MODEL),
   ADMIN_EMAIL: clean(process.env.ADMIN_EMAIL),
+  INTERNAL_TASK_KEY: clean(process.env.INTERNAL_TASK_KEY),
 });
 
 if (!parsed.success) {
