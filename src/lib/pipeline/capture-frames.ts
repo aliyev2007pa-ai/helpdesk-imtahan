@@ -60,8 +60,21 @@ function loadVideo(file: File): Promise<{ video: HTMLVideoElement; revoke: () =>
       reject(new FrameCaptureError(az.errors.frameCaptureFailed));
     }, SEEK_TIMEOUT_MS * 3);
 
-    video.onloadedmetadata = () => {
+    video.onloadedmetadata = async () => {
       clearTimeout(timer);
+
+      // iOS Safari-de hec oynamamis videoda `currentTime` tesir
+      // etmeye bilir: dekoder hazir olmadigi ucun "seeked" hadisesi hec
+      // gelmir. Qisa bir play/pause dekoderi oyadir. Istifadeci onsuz da
+      // duymeye basib (yukleme ya da "videonu sec"), yeni jest var.
+      // Alinmasa da davam edirik — masaustunde onsuz da lazim deyil.
+      try {
+        await video.play();
+        video.pause();
+      } catch {
+        // sesssizce kecirik
+      }
+
       resolve({
         video,
         revoke: () => {
@@ -85,6 +98,12 @@ function loadVideo(file: File): Promise<{ video: HTMLVideoElement; revoke: () =>
 function seekTo(video: HTMLVideoElement, seconds: number): Promise<void> {
   return new Promise((resolve, reject) => {
     const target = Math.min(Math.max(seconds, 0), Math.max(video.duration - 0.1, 0));
+
+    // Bezi brauzerlerde ARTIQ hemin andayigsa "seeked" gelmir.
+    if (Math.abs(video.currentTime - target) < 0.05 && video.readyState >= 2) {
+      resolve();
+      return;
+    }
 
     const done = () => {
       clearTimeout(timer);
