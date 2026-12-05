@@ -129,35 +129,54 @@ Kalanlar:
   Olculen: JS 182 KB gzip (iyi), fontlar 4 dosyada 417 KB (agir olabilir)
 - `src/middleware.ts` icin Next 16 `proxy` adlandirmasina gecis (uyari, engel degil)
 
-### Faz 2 - devam ediyor
+### Faz 2 - bitti (bir dogrulama bekliyor)
 
 Bitenler:
-- Migration: `lessons`, `topics`, `concepts`, `frames`, `gemini_usage` + RLS + index
+- Migration: `lessons`, `topics`, `concepts`, `frames`, `gemini_usage`,
+  `transcript_segments` + RLS + index
 - Private `uploads` kovasi (son video parcasi icin, yalniz admin)
 - `/api/lessons` (ders kaydi, ayni numara varsa 409 + "yeniden emal edilsin?")
 - `/api/lessons/[id]/upload-session`, `upload-finalize`, `file-state`
-- `/api/lessons/[id]/analyze` - Gemini cagrisi #1, structured output, zod dogrulama
+- `/api/lessons/[id]/analyze` - Gemini cagrisi #1 (baslik, xulase, kavramlar, kareler)
+- `/api/lessons/[id]/transcript` - transkript, 10 dakikalik dilimler halinde
 - `PipelineProvider` + her sayfada gorunen ilerleme gostergesi
 - `/dersler/yeni` yukleme formu (gercek yuzdeli cubuk), `/dersler`, `/dersler/[id]`
-- Arayuzde tek bir yabanci kelime kalmamasi icin dosya secici de Azericelestirildi
+- Ders sayfasinda "Təhlili yenidən başlat" (video Google-da 48 saat durdugu
+  icin yeniden yukleme gerekmiyor)
+- Gunluk Gemini cagri siniri (200/gun) + parametrler sayfasinda bugunku sayac
+
+Olcerek bulunan uc kisit (hepsi README'nin ust bolumlerinde anlatildi):
+1. Son olmayan her yukleme parcasi tam 8 MB'in kati olmali; `finalize`
+   komutuna Google CORS basligi dondurmuyor -> karma yukleme yolu.
+2. Gemini AVI kabini aciyor ama goruntuyu cozemiyor. MP4 sorunsuz.
+   Yukleme hattinin suclu olmadigi sha256 karsilastirmasiyla kanitlandi.
+3. Ucretsiz katmanda ayni istek bazen 44 saniyede basarili, bazen 503
+   "high demand". Istek sekliyle ilgisi yok. Bu yuzden: her cagri tek
+   deneme + 110 sn sinir, yeniden deneme tarayicida (30 sn arayla 10 kez).
+
+Neden transkript ayri cagriyla aliniyor: her sey tek istekte istendiginde
+model transkripti ozetliyordu (44 dakikalik derse 2493 karakter) ve videonun
+son 6 dakikasini hic kapsamiyordu. 10 dakikalik dilimlerle istendiginde ayni
+dersin tek dilimi 9201 karakter gercek konusma metni veriyor.
 
 Canlida dogrulandi:
-- Girissiz butun `/api/lessons/*` uclari -> 401; `/dersler*` -> 307 yonlendirme
+- Gercek ders videosu (MP4, 213 MB, 43:55) ucan uca islendi: baslik, Azerice
+  xulase, 14 kavram (dogru zaman damgalariyla), 18 kare - 57 saniyede
+- Girissiz butun `/api/lessons/*` uclari -> 401; butun sayfalar -> 307
 - Tarayici paketinde Gemini anahtari, servis anahtari ve admin e-postasi yok
-- Git gecmisinde hicbir sir yok
+- Git gecmisinde hicbir sir yok; `uploads` kovasi disaridan okunamiyor
+- Lighthouse mobil performans: 99/100 (FCP 1.1 sn, LCP 1.1 sn, CLS 0)
 
 Kalanlar:
-- **Gercek bir ders videosu ile ucan uca test edilmedi.** Analiz cagrisinin
-  15-30 dakikalik videoda 300 saniyelik Vercel sinirina sigip sigmadigi,
-  modelin video girdisini kabul edip etmedigi henuz olculmedi.
-- Gemini gunluk cagri siniri (plan Bolum 6.7) henuz route'lara eklenmedi
-- Hiz kontrolu yapilmadi
+- Dilimli transkript gercek derste henuz dogrulanmadi (olculdu, canlida
+  kullanici tarafindan tetiklenmesi bekleniyor)
 - Analiz bitince ders `capturing_frames` durumunda kaliyor; kare kesme ve
   soru uretimi Faz 3'un isi
+- AVI dersler icin cevirici (planda yok, kullanicinin icerigi icin gerekli)
 
 ### Sonraki fazlar
 
-- [ ] Faz 2 — video yükleme ve analiz
+- [x] Faz 2 — video yükleme ve analiz
 - [ ] Faz 3 — fotoğraf kesme ve soru bankası
 - [ ] Faz 4 — tek ders sınavı ve sonuç
 - [ ] Faz 5 — açık uçlu sorular, karışık sınav, Səhvlərim
