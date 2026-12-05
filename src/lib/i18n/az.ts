@@ -46,7 +46,13 @@ export const az = {
     logout: "Çıx",
     notInvited: "Bu e-poçt dəvət olunmayıb.",
     wrongCredentials: "E-poçt və ya şifrə yanlışdır.",
-    passwordTooShort: "Şifrə ən azı 8 simvol olmalıdır.",
+    passwordHint:
+      "Ən azı 10 simvol, bir hərf və bir rəqəm. Başqa saytda işlətdiyiniz şifrəni seçməyin.",
+    passwordTooShort: "Şifrə ən azı 10 simvol olmalıdır.",
+    passwordNeedsLetterAndDigit:
+      "Şifrədə ən azı bir hərf və bir rəqəm olmalıdır.",
+    passwordLeaked:
+      "Bu şifrə məlum sızmalarda var. Başqa, yalnız bu sayt üçün şifrə seçin.",
     emailInvalid: "E-poçt düzgün deyil.",
     nameRequired: "Adınızı yazın.",
     tooManyAttempts: "Çox cəhd edildi. Bir dəqiqə sonra yenidən sınayın.",

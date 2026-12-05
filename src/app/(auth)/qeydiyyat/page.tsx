@@ -92,9 +92,10 @@ export default function RegisterPage() {
           name="password"
           type="password"
           autoComplete="new-password"
-          minLength={8}
+          minLength={10}
           disabled={pending}
         />
+        <p className="-mt-1 mb-3 text-xs text-ink-soft">{az.auth.passwordHint}</p>
         <SubmitButton pending={pending}>{az.auth.registerButton}</SubmitButton>
       </form>
     </AuthShell>

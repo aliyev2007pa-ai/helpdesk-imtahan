@@ -3,12 +3,15 @@ import { z } from "zod";
 import { getAdminSupabase } from "@/lib/supabase/server";
 import { adminEmail } from "@/lib/env";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { passwordShapeProblem, isLeakedPassword } from "@/lib/password";
 import { az } from "@/lib/i18n/az";
 
 const bodySchema = z.object({
   name: z.string().trim().min(1, az.auth.nameRequired).max(80),
   email: z.string().trim().pipe(z.email(az.auth.emailInvalid).max(200)),
-  password: z.string().min(8, az.auth.passwordTooShort).max(200),
+  // Uzunluq ve quruluş asagida ayrica yoxlanilir ki, her problem ucun
+  // ayri mesaj verile bilsin.
+  password: z.string().min(1, az.auth.passwordTooShort).max(200),
 });
 
 function fail(message: string, status: number) {
@@ -42,6 +45,20 @@ export async function POST(request: Request) {
   const email = parsed.data.email.toLowerCase();
   const password = parsed.data.password;
   const isAdmin = email === adminEmail;
+
+  // 2a. Sifre yoxlamalari.
+  //
+  // Supabase-in oz "sizmis sifre" qorumasi yalniz Pro planda var, bu
+  // proje ise tamamile pulsuzdur — ona gore eyni qoruma `@/lib/password`
+  // icinde ozumuz qurulub (HaveIBeenPwned, k-anonymity).
+  const shape = passwordShapeProblem(password);
+  if (shape === "tooShort") return fail(az.auth.passwordTooShort, 400);
+  if (shape === "needsLetterAndDigit") {
+    return fail(az.auth.passwordNeedsLetterAndDigit, 400);
+  }
+  if (await isLeakedPassword(password)) {
+    return fail(az.auth.passwordLeaked, 400);
+  }
 
   const supabase = getAdminSupabase();
 

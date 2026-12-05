@@ -451,6 +451,38 @@ Olculdu (2026-12-05):
 - Plandaki "2 gercek ders uzerinde soru kalite kontrolu" (Faz 3 adim 6)
   **yapilmadi**. Kota donunce yapilacak; istem oradan duzeltilecek.
 
+### Sizmis sifre korumasi (Pro plan yerine kendimiz)
+
+Supabase'in advisor'i "Leaked Password Protection Disabled" uyarisi veriyor.
+Belgeye gore o xususiyyet **yalniz Pro planda** var ("available on the Pro
+Plan and above"), bu proje ise tamamen ucretsiz kalmali. O yuzden ayni
+korumayi `src/lib/password.ts` icinde kendimiz kurduk — Supabase'in de
+kullandigi HaveIBeenPwned Pwned Passwords API'si ucretsiz ve anahtar
+istemiyor.
+
+**Gizlilik:** sifre hicbir yere gonderilmiyor. SHA-1 ozetinin yalniz ilk 5
+harfi sorgulanir (k-anonymity), kalan 35 harf cevabin icinde yerel olarak
+araniyor. Karsi servis hangi sifrenin sorguland��gini bilemez. `Add-Padding`
+basligiyla cevap uzunlugu da sabitleniyor.
+
+Servis cevap vermezse kapi acik birakiliyor (kayit engellenmez), jurnala
+yazilir: ucuncu bir servisin dusmesi kaydi tamamen durdurmamali.
+
+Kurallar yalniz YENI kayitta gecerli, mevcut sifreyi etkilemiyor:
+en az 10 karakter, en az bir harf ve bir rakam, sizmis olmamak.
+
+Olculdu (2026-12-05), canli uc:
+
+| Girdi | Cevap |
+|---|---|
+| `abc123` | "Şifrə ən azı 10 simvol olmalıdır." |
+| `abcdefghij` | "Şifrədə ən azı bir hərf və bir rəqəm olmalıdır." |
+| `password123` (2.266.677 sizma) | "Bu şifrə məlum sızmalarda var." |
+| guclu sifre + davetsiz e-posta | "Bu e-poçt dəvət olunmayıb." (403) |
+
+Not: `Helpdesk2026` gibi "makul" gorunen bir sifre bile sizmis listede
+cikti (2 kez) — bu yuzden kontrol gercekten ise yariyor.
+
 ### Sonraki fazlar
 
 - [x] Faz 2 — video yükleme ve analiz
