@@ -196,6 +196,8 @@ export const az = {
       "Videonun formatı açıla bilmədi. Dərsi MP4 formatında yükləyin.",
     notAllowed: "Bu əməliyyat üçün icazəniz yoxdur.",
     notFound: "Tapılmadı.",
+    alreadyRunning:
+      "Bu dərs üzərində iş artıq davam edir. Bir az gözləyin.",
   },
 } as const;
 

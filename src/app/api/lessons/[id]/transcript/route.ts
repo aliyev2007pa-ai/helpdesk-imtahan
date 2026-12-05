@@ -8,6 +8,11 @@ import { GeminiError } from "@/lib/gemini/files";
 import { env } from "@/lib/env";
 import { selfOrigin } from "@/lib/self-origin";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
+import {
+  claimTranscriptRun,
+  renewTranscriptRun,
+  releaseTranscriptRun,
+} from "@/lib/pipeline/transcript-lock";
 import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
@@ -34,6 +39,8 @@ const RETRY_WAIT_MS = 15_000;
 const bodySchema = z.object({
   index: z.number().int().min(0).max(199).optional(),
   attempt: z.number().int().min(1).max(MAX_ATTEMPTS).optional(),
+  /** Zencirin kimliyi. Yalniz zencirin oz halqalari gonderir. */
+  runId: z.string().uuid().optional(),
 });
 
 const responseSchema = {
@@ -93,6 +100,7 @@ async function chainNext(
   lessonId: string,
   index: number,
   attempt: number,
+  runId: string,
 ): Promise<boolean> {
   try {
     const res = await fetch(`${origin}/api/lessons/${lessonId}/transcript`, {
@@ -101,7 +109,7 @@ async function chainNext(
         "Content-Type": "application/json",
         "x-internal-key": env.INTERNAL_TASK_KEY,
       },
-      body: JSON.stringify({ index, attempt }),
+      body: JSON.stringify({ index, attempt, runId }),
     });
     if (!res.ok) {
       console.error("[transcript] novbeti halqa qebul etmedi: HTTP %d", res.status);
@@ -114,12 +122,16 @@ async function chainNext(
   }
 }
 
-/** Dersi "alinmadi" veziyyetine kecirir ki, sehv gorunsun. */
-async function markFailed(lessonId: string): Promise<void> {
+/**
+ * Dersi "alinmadi" veziyyetine kecirir ki, sehv gorunsun, ve kilidi acir
+ * ki, istifadeci derhal yerinden davam etdire bilsin.
+ */
+async function markFailed(lessonId: string, runId: string): Promise<void> {
   await getAdminSupabase()
     .from("lessons")
     .update({ status: "failed", failed_step: "transcript", error_message: az.common.error })
     .eq("id", lessonId);
+  await releaseTranscriptRun(lessonId, runId);
 }
 
 export async function POST(
@@ -177,7 +189,8 @@ export async function POST(
   }
 
   if (index >= total) {
-    await finish(id, total);
+    // Butun dilimler onsuz da var: bitir ve kilidi sertsiz ac.
+    await finish(id, total, null);
     return NextResponse.json({ index: total, total, done: true });
   }
 
@@ -186,6 +199,27 @@ export async function POST(
 
   if (!(await underDailyLimit())) {
     return NextResponse.json({ error: az.errors.dailyLimit }, { status: 429 });
+  }
+
+  // --- Kilid: ayni ders ucun iki zencir islemesin --------------------------
+  let runId: string;
+  if (parsedBody.data.runId) {
+    // Zencirin oz halqasi: kilidi tezeleyir.
+    if (!(await renewTranscriptRun(id, parsedBody.data.runId))) {
+      // Kilid artiq bizim deyil — bu zencir evezlenib (meselen tehlil
+      // yeniden baslatilib). Sakitce dayaniriq: dersin veziyyetine
+      // toxunmuruq, cunki onu indi baska zencir aparir.
+      console.warn("[transcript] zencir evezlenib, dayanir: lesson=%s", id);
+      return NextResponse.json({ superseded: true });
+    }
+    runId = parsedBody.data.runId;
+  } else {
+    // Yeni zencir: kilid bos ya kohne deyilse basqasi isleyir.
+    const claimed = await claimTranscriptRun(id);
+    if (!claimed) {
+      return NextResponse.json({ error: az.errors.alreadyRunning }, { status: 409 });
+    }
+    runId = claimed;
   }
 
   // Admin duymeye basib elle davam etdirirse, ders yeniden "isleyir"
@@ -245,9 +279,11 @@ export async function POST(
       await recordGeminiUsage("transcript", id, true);
 
       if (index + 1 < total) {
-        if (!(await chainNext(origin, id, index + 1, 1))) await markFailed(id);
+        if (!(await chainNext(origin, id, index + 1, 1, runId))) {
+          await markFailed(id, runId);
+        }
       } else {
-        await finish(id, total);
+        await finish(id, total, runId);
       }
     } catch (err) {
       console.error("[transcript] lesson=%s dilim=%d cehd=%d xeta=%s", id, index, attempt,
@@ -263,7 +299,8 @@ export async function POST(
 
       if (retryable && attempt < MAX_ATTEMPTS) {
         await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
-        if (await chainNext(origin, id, index, attempt + 1)) return;
+        // Eyni runId ile gedirik: kilid zencirde qalir, teze zencir sayilmir.
+        if (await chainNext(origin, id, index, attempt + 1, runId)) return;
       }
 
       await supabase
@@ -274,14 +311,22 @@ export async function POST(
           error_message: dailyQuota ? az.errors.dailyLimit : az.common.error,
         })
         .eq("id", id);
+      // Kilid acilmalidir, yoxsa istifadeci 8 deqiqe gozlemeli olacaq.
+      await releaseTranscriptRun(id, runId);
     }
   });
 
   return NextResponse.json({ index, total, accepted: true });
 }
 
-/** Butun dilimler gelende tam metni yigib dersi ireli aparir. */
-async function finish(lessonId: string, total: number): Promise<void> {
+/**
+ * Butun dilimler gelende tam metni yigib dersi ireli aparir ve kilidi acir.
+ */
+async function finish(
+  lessonId: string,
+  total: number,
+  runId: string | null,
+): Promise<void> {
   const supabase = getAdminSupabase();
   const { data: segments } = await supabase
     .from("transcript_segments")
@@ -289,7 +334,11 @@ async function finish(lessonId: string, total: number): Promise<void> {
     .eq("lesson_id", lessonId)
     .order("idx", { ascending: true });
 
-  if ((segments?.length ?? 0) < total) return;
+  if ((segments?.length ?? 0) < total) {
+    // Natamam: kilidi aciriq ki, ders yerinden davam etdirile bilsin.
+    await releaseTranscriptRun(lessonId, runId);
+    return;
+  }
 
   const transcript = (segments ?? []).map((s) => s.text as string).join("\n\n");
   await supabase
@@ -299,6 +348,9 @@ async function finish(lessonId: string, total: number): Promise<void> {
       status: "capturing_frames",
       failed_step: null,
       error_message: null,
+      // Is bitdi: kilid de ayni yazi ile acilir.
+      transcript_run_id: null,
+      transcript_lock_at: null,
     })
     .eq("id", lessonId);
 }

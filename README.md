@@ -260,6 +260,81 @@ Kalanlar:
   "Təhlil olunur" yaziyor. Ayri bir durum yok.
 - AVI dersler icin cevirici (planda yok, kullanicinin icerigi icin gerekli)
 
+### Gunluk Gemini haddi: 20 istek (olculdu)
+
+Ucretsiz katmanin gercek siniri **gunde 20 `generateContent` istegi, model
+basina**. Olculdu (2026-12-05), Google'in kendi cevabi:
+
+```
+Quota exceeded for metric: generate_content_free_tier_requests,
+limit: 20, model: gemini-3.6-flash
+Generate content requests per day limit exceeded on Free Tier.
+```
+
+Kodda sayac 200'du — gercegin 10 kati, yani hic devreye girmedi ve siniri
+Google yakaladi. `DAILY_CALL_LIMIT` 18'e cekildi (elle bir-iki cagiri icin
+pay kalsin diye).
+
+Bir ders ~1 + (video dakikasi / 10) istek tutuyor; 44 dakikalik ders = 6
+istek. Yani **gunde 3 ders**, 150 ders ~7 hafta.
+
+Sinir model basina oldugu icin ileride soru uretimi ayri bir modele
+verilecek: boylece soru uretimi transkript kotasini yemez.
+
+Gunluk hadde dayanan 429 **yeniden denenmez**: Google saatlerce beklemeyi
+isteyen `retry in 18h56m` gibi bir sure donuyor, 12 kez denemek bosa gider.
+Ders dogrudan "alinmadi" olur ve ekranda "Bugunku Gemini haddi doldu"
+yazar. Had, Kaliforniya gece yarisinda sifirlanir = Baku saati **12:00**.
+
+### Ayni ders icin iki zincir calismasin (kilit)
+
+Gorulen sorun: `analyze` zinciri baslatiyor, bunun uzerine ikinci bir
+baslatma (admin dugmesi ya da gec gelen bir halka) ayni dilimleri yeniden
+Gemini'den istiyordu. Gunde 20 istek varken bu, gunun yarisini yakiyor.
+Vercel'in dondugu `508 Loop Detected` cevaplari da bu ikileme sirasinda
+gorundu.
+
+Cozum `lessons` tablosunda iki kolon (`transcript_run_id`,
+`transcript_lock_at`) ve `src/lib/pipeline/transcript-lock.ts`:
+
+- **claim** — yeni zincir. Kilit bos ya da bayatsa tutulur, degilse `409`
+  ve kullaniciya "Bu ders uzerinde is artiq davam edir".
+- **renew** — zincirin kendi halkasi, `runId` ile kilidi tazeler.
+  `runId` uyusmuyorsa halka sessizce durur (`superseded`), cunku zincir
+  degismis demektir.
+- **release** — is bitti ya da durdu, kilit acilir. `runId` ile filtreli:
+  evezlenmis eski bir halka yeni zincirin kilidini acamaz.
+
+Kilit **8 dakika** sonra bayat sayilir. Bir halkanin en uzun omru
+`maxDuration` = 300 saniye, yani fonksiyon cokse ya da Vercel onu dondursa
+bile kilit kendi kendine acilir — ders hicbir zaman kalici kilitli kalmaz.
+Sayfadaki "dayanib" olcusu de ayni 8 dakika: sürdürme dugmesi gorundugunde
+kilit de aciktir.
+
+`analyze` yeniden calistiginda kilidi sifirlar. Bu ayni zamanda eski
+zinciri oldurur: eski halkanin `runId`'si artik uyusmaz ve o kendiliginden
+durur.
+
+Olculdu (2026-12-05):
+
+| Test | Sonuc |
+|---|---|
+| bos kilit, birinci zincir | tuttu |
+| kilit tutulu, ikinci zincir | tutmadi |
+| zincirin kendi halkasi (dogru runId) | tazelendi |
+| evezlenmis halka (yad runId) | durdu |
+| kilit 9 dakika bayat | tuttu |
+| **10 zincir tam ayni anda** | **yalniz 1 tanesi tuttu** |
+
+Atomiklik tek `update ... where` ifadesinden geliyor: iki istek ayni anda
+gelirse ikincisi birincinin yazdigi taze `transcript_lock_at`'i gorur ve
+sarttan gecmez.
+
+**Henuz dogrulanmadi:** canli uctan uca zincir (claim -> renew -> release).
+Gunluk had kontrolu kilitten ONCE calistigi icin kota dolu oldugu gun
+endpoint `429`'da duruyor, kilit koduna hic gelmiyor. Kota donunce gercek
+bir derste loglardan dogrulanacak.
+
 ### Sonraki fazlar
 
 - [x] Faz 2 — video yükleme ve analiz

@@ -246,6 +246,11 @@ export async function POST(
       status: "analyzing",
       failed_step: null,
       error_message: null,
+      // Kohne transkript kilidini aciriq. Iki isi birden gorur:
+      // teze zencir kilidi tuta bilir, ve hele isleyen kohne bir halqa
+      // varsa onun run_id-si uyusmayacaq ve o ozu dayanacaq.
+      transcript_run_id: null,
+      transcript_lock_at: null,
     })
     .eq("id", id);
 
