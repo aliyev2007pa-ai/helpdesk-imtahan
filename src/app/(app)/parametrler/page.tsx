@@ -33,8 +33,10 @@ export default async function SettingsPage() {
   // Plan Bolum 6.7: ayarlar sehifesi bugunku Gemini cagiri sayini gosterir.
   // Hed MODEL BASINA oldugu ucun iki sayac var: tehlil+metn bir modelden,
   // suallar (ayri model verilibse) basqa modelden xerclenir.
-  const mainCalls = isAdmin ? await countToday("transcript") : null;
-  const questionCalls = isAdmin ? await countToday("questions") : null;
+  // Iki sayac PARALEL sorgulanir — ardicil iki gedis-gelis olmasin.
+  const [mainCalls, questionCalls] = isAdmin
+    ? await Promise.all([countToday("transcript"), countToday("questions")])
+    : [null, null];
   const splitModels = mainCalls !== questionCalls;
 
   const inviteRows: InviteRow[] = (invites ?? []).map((i) => ({
