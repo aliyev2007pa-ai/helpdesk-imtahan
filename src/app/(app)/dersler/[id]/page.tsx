@@ -244,13 +244,18 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
         ) : null}
       </Card>
 
-      {/* "Bu dersden imtahan" — plan Bolum 3. Sual yoxdursa gosterilmir. */}
+      {/* "Bu dersden imtahan" — plan Bolum 3.
+          Sual yoxdursa duyme yerine SEBEB yazilir: istifadeci (07.12.2026)
+          metn ve sekilleri gorub "bu dersden imtahan vermek ucun duyme
+          yoxdur" dedi — ekran susurdu, o da duymeni axtarirdi. */}
       {lessonStat && lessonStat.total > 0 ? (
         <StartLessonExamButton
           lessonId={lesson.id}
           label={az.lessons.examFromLesson}
           big
         />
+      ) : !working ? (
+        <Card className="text-sm text-ink-soft">{az.lessons.noQuestionsYet}</Card>
       ) : null}
 
       {status === "failed" && lesson.error_message ? (

@@ -103,6 +103,8 @@ export const az = {
     summary: "Xülasə",
     transcript: "Mətn",
     examFromLesson: "Bu dərsdən imtahan",
+    noQuestionsYet:
+      "Bu dərsin sualları hələ hazır deyil, ona görə buradan imtahana başlamaq olmur. Mətn, anlayışlar və şəkillər hazırdır — yalnız suallar qalıb.",
     reprocess: "Yenidən emal et",
     editTitle: "Başlığı dəyiş",
     reselectVideo: "Davam etmək üçün eyni videonu yenidən seçin",
