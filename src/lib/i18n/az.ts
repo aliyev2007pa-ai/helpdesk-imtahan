@@ -83,6 +83,10 @@ export const az = {
     noFileChosen: "Fayl seçilməyib",
     notVideo: "Seçilən fayl video deyil. Dərsin video faylını seçin.",
     retryAnalyze: "Təhlili yenidən başlat",
+    buildQuestions: "Sualları hazırla",
+    buildQuestionsHint:
+      "Mətn, anlayışlar və şəkillər hazırdır, yalnız suallar qalıb. Bütün təhlili yenidən etmək lazım deyil — yalnız suallar hazırlanacaq.",
+    questionsRunning: "Suallar hazırlanır — bu səhifə özü yenilənir.",
     resumeTranscript: "Mətni qaldığı yerdən davam etdir",
     resumeTranscriptHint:
       "Mətnin bir hissəsi artıq hazırdır. Hamısını yenidən etmək lazım deyil — yalnız çatışmayan hissələr çıxarılacaq.",

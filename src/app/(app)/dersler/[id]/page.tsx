@@ -4,6 +4,7 @@ import { Card, PageTitle } from "@/components/ui";
 import { LessonStatusRefresher } from "@/components/LessonStatusRefresher";
 import { RetryAnalyzeButton } from "@/components/RetryAnalyzeButton";
 import { ResumeTranscriptButton } from "@/components/ResumeTranscriptButton";
+import { ResumeQuestionsButton } from "@/components/ResumeQuestionsButton";
 import { ReselectVideoButton } from "@/components/ReselectVideoButton";
 import { EditLessonTitle } from "@/components/EditLessonTitle";
 import { FrameGallery, type GalleryFrame } from "@/components/FrameGallery";
@@ -40,7 +41,7 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
     supabase
       .from("lessons")
       .select(
-        "id, lesson_number, title, summary, transcript, duration_seconds, status, error_message, failed_step, gemini_file_expires_at",
+        "id, lesson_number, title, summary, transcript, duration_seconds, status, error_message, failed_step, gemini_file_expires_at, frames_captured_at",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -98,6 +99,19 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   // Ders bitmeyibse duyme gorunur: "capturing_frames"de ilisib qalmis
   // ders de bura girir — evvelki kodla tehlil yarimciq bitmis ola biler.
   const canRetryAnalyze = fileAlive && status !== "ready" && status !== "uploading";
+
+  // Sual addimi tek basina yeniden islede bilerik: metn, anlayislar ve
+  // kadrlar hazirdirsa butun tehlili tekrarlamagin menasi yoxdur.
+  // Olculdu (07.12.2026): ders 29-da tam bu hal yarandi — Gemini sual
+  // modeli 503 verdi, ders `failed` qaldi ve yeganə duyme butun
+  // tehlili yeniden edirdi.
+  const questionsStepStuck =
+    isAdmin &&
+    fileAlive &&
+    status !== "ready" &&
+    !!lesson.transcript &&
+    !!lesson.frames_captured_at &&
+    (concepts?.length ?? 0) > 0;
 
 
   // --- Sekiller -----------------------------------------------------------
@@ -187,7 +201,14 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
 
   return (
     <div className="space-y-3">
-      <LessonStatusRefresher active={working} />
+      <LessonStatusRefresher
+        active={working}
+        // Sual zenciri Vercel-in 508-i ucbatindan ilisirse brauzer onu
+        // diriltsin. Yalniz admin: sual ucu admin isteyir.
+        nudgeQuestionsFor={
+          isAdmin && status === "generating_questions" ? lesson.id : undefined
+        }
+      />
 
       <PageTitle>
         {lesson.title ?? `${az.pipeline.lesson} ${lesson.lesson_number}`}
@@ -253,6 +274,13 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
             done={framesDone}
             total={framesTotal}
           />
+        </Card>
+      ) : null}
+
+      {questionsStepStuck ? (
+        <Card className="space-y-2">
+          <p className="text-sm text-ink-soft">{az.lessons.buildQuestionsHint}</p>
+          <ResumeQuestionsButton lessonId={lesson.id} />
         </Card>
       ) : null}
 

@@ -5,7 +5,7 @@ import { getAdminSupabase, getServerSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
-import { env } from "@/lib/env";
+import { env, questionsModel } from "@/lib/env";
 import { selfOrigin } from "@/lib/self-origin";
 import { az } from "@/lib/i18n/az";
 
@@ -147,6 +147,12 @@ export async function POST(
         { text: buildPrompt(existingTopics) },
       ],
       responseSchema,
+      // Esas model yuklu olanda (olculdu 07.12.2026, 22:26-22:30 Baki:
+      // ust-uste ALTI 503) butun ders birinci addimda dusurdu. Tehlil
+      // dersde TEK cagiridir, ona gore ehtiyat modelin gunluk payindan
+      // bir pay yemesi dayanib qalmaqdan yaxsidir. Metn addimina
+      // ehtiyat QOYULMUR: o 3-5 cagiridir ve sual payini yeyerdi.
+      fallbackModel: questionsModel,
     });
 
     const parsed = analysisSchema.safeParse(raw);

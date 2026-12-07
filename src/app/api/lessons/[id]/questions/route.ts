@@ -517,24 +517,44 @@ export async function POST(
 
       const rows: Row[] = [];
       let dropped = 0;
+      // Niye atildi — toplu sayilir. Olculdu (07.12.2026): ders 29-da
+      // "yazilir=0 atilir=1" gorundu, amma sebeb bilinmirdi ve
+      // taparkən log yox idi. Sebebler SAY olaraq yazilir, sualin
+      // metni yazilmir: loglar Vercel-de qalir.
+      const reasons: Record<string, number> = {};
+      const drop = (why: string) => {
+        dropped++;
+        reasons[why] = (reasons[why] ?? 0) + 1;
+      };
+
       for (const item of parsed.data.questions) {
         const ok = rawQuestion.safeParse(item);
         if (!ok.success) {
-          dropped++;
+          drop("sema-uygun-deyil");
           continue;
         }
         const concept = conceptByName.get(ok.data.concept_name.trim().toLowerCase());
+        if (!concept) {
+          drop("anlayis-adi-uygun-deyil");
+          continue;
+        }
         const row = toRow(ok.data, id, concept, frameIds);
         if (!row) {
-          dropped++;
+          drop(`yararsiz-${ok.data.type}`);
           continue;
         }
         rows.push(row);
       }
 
       console.info(
-        "[questions] lesson=%s qrup=%d/%d yazilir=%d atilir=%d",
-        id, group + 1, groups.length, rows.length, dropped,
+        "[questions] lesson=%s qrup=%d/%d geldi=%d yazilir=%d atilir=%d%s",
+        id,
+        group + 1,
+        groups.length,
+        parsed.data.questions.length,
+        rows.length,
+        dropped,
+        dropped > 0 ? " sebeb=" + JSON.stringify(reasons) : "",
       );
 
       if (rows.length > 0) {
