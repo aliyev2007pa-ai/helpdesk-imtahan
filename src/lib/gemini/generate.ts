@@ -43,12 +43,55 @@ export async function generateJson(opts: {
    */
   model?: string;
   /**
+   * Esas model cavab vermezse hansi modele kecilsin.
+   *
+   * OLCULDU (07.12.2026, 22:10 Baki): `gemini-3.7-flash` kicik bir
+   * istek ucun de UC cehdin UCUNDE de 503 "high demand" qaytardi
+   * (1.4 sn, 0.6 sn, 1.4 sn — yani hed deyil, tutum). Eyni anda
+   * `gemini-3.5-flash` iki cehdde 200 qaytardi. Tek modele baglanmaq
+   * demeli ki, o model yuklu olanda sual uretimi ve acig uclu
+   * qiymetlendirme TAMAMILE isləmir. Ona gore ehtiyat model.
+   *
+   * Qeyd: ehtiyat modele kecilende gunluk pay O modelden xerclenir,
+   * amma sayac yene ilk isin adina yazilir (`gemini_usage.kind`).
+   * Sayac bir qeder yanilir; alternativ isin hec islemmemesidir.
+   */
+  fallbackModel?: string;
+  /**
    * Bu cagirisa verilen vaxt. Verilmezse 110 saniye.
    * Sual addiminda daha boyuk deyer lazimdir: olculdu (05.12.2026),
    * `gemini-3.7-flash` 2 deqiqelik video ucun 92 saniye cekir.
    */
   timeoutMs?: number;
 }): Promise<unknown> {
+  const models = [opts.model ?? env.GEMINI_MODEL];
+  if (opts.fallbackModel && opts.fallbackModel !== models[0]) {
+    models.push(opts.fallbackModel);
+  }
+
+  let lastError: unknown;
+  for (const model of models) {
+    try {
+      return await callOnce(model, opts);
+    } catch (err) {
+      lastError = err;
+      // Siradaki modele kecirik. Burada DOVRE yoxdur: her modele bir
+      // cehd. Yeniden cehdi (dayanmadan) brauzer idare edir.
+    }
+  }
+  throw lastError;
+}
+
+async function callOnce(
+  model: string,
+  opts: {
+    parts: GeminiPart[];
+    responseSchema: unknown;
+    maxOutputTokens?: number;
+    temperature?: number;
+    timeoutMs?: number;
+  },
+): Promise<unknown> {
   const body = {
     contents: [{ role: "user", parts: opts.parts }],
     generationConfig: {
@@ -64,7 +107,6 @@ export async function generateJson(opts: {
 
   let res: Response;
   try {
-    const model = opts.model ?? env.GEMINI_MODEL;
     res = await fetch(`${BASE}/v1beta/models/${model}:generateContent`, {
       method: "POST",
       headers: {

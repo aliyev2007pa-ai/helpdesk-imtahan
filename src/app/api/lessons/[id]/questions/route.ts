@@ -468,6 +468,10 @@ export async function POST(
     try {
       const result = await generateJson({
         model: questionsModel,
+        // Sual modeli yuklu olanda esas modele kecilir. Olculdu
+        // (07.12.2026): `gemini-3.7-flash` uc cehdin ucunde de 503
+        // qaytardi; ehtiyat olmasa sual bankasi hec qurulmur.
+        fallbackModel: env.GEMINI_MODEL,
         timeoutMs: CALL_TIMEOUT_MS,
         parts: [
           {

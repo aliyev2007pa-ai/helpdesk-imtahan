@@ -1,6 +1,6 @@
 import "server-only";
 import { generateJson } from "@/lib/gemini/generate";
-import { questionsModel } from "@/lib/env";
+import { env, questionsModel } from "@/lib/env";
 
 /**
  * Acig uclu cavablarin TOPLU qiymetlendirilmesi (Bolum 6.4).
@@ -120,6 +120,9 @@ export async function gradeOpenAnswers(
     parts: [{ text: buildPrompt(items) }],
     responseSchema: schema,
     model: questionsModel,
+    // Sual modeli yuklu olanda (olculdu 07.12.2026: uc cehdin ucunde de
+    // 503) esas modele kecilir — yoxsa qiymetlendirme hec islemir.
+    fallbackModel: env.GEMINI_MODEL,
     timeoutMs: CALL_TIMEOUT_MS,
     maxOutputTokens: 8192,
     // Qiymetlendirme sabit olmalidir: ayni cavab ayni puani almalidir.
