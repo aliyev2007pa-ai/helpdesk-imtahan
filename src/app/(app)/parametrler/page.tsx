@@ -3,7 +3,8 @@ import { Card, PageTitle } from "@/components/ui";
 import { LogoutButton } from "@/components/LogoutButton";
 import { InviteManager, type InviteRow } from "@/components/InviteManager";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { DAILY_CALL_LIMIT, countToday } from "@/lib/gemini/quota";
+import { countToday, dailyLimitFor } from "@/lib/gemini/quota";
+import { modelForKind } from "@/lib/env";
 
 export default async function SettingsPage() {
   const supabase = await getServerSupabase();
@@ -31,13 +32,19 @@ export default async function SettingsPage() {
   const isAdmin = profile?.role === "admin";
 
   // Plan Bolum 6.7: ayarlar sehifesi bugunku Gemini cagiri sayini gosterir.
-  // Hed MODEL BASINA oldugu ucun iki sayac var: tehlil+metn bir modelden,
-  // suallar (ayri model verilibse) basqa modelden xerclenir.
+  //
+  // Hed MODEL BASINA oldugu ucun sayac da model basinadir. 07.12.2026-dan
+  // sonra bolgu belədir: TEHLIL ana modelde (ders basina bir cagiri),
+  // METN ve SUALLAR ise lite modelde (olculdu: lite model hem 4-6 defe
+  // sureetli, hem payi genis). Ona gore birinci sayac tehlili, ikinci
+  // sayac metn + suallari gosterir.
   // Iki sayac PARALEL sorgulanir — ardicil iki gedis-gelis olmasin.
   const [mainCalls, questionCalls] = isAdmin
-    ? await Promise.all([countToday("transcript"), countToday("questions")])
+    ? await Promise.all([countToday("analyze"), countToday("questions")])
     : [null, null];
-  const splitModels = mainCalls !== questionCalls;
+  // Ayri model verilmeyibse iki sayac eyni cedveli sayir — o zaman
+  // ikinci setri gostermeyin menasi yoxdur.
+  const splitModels = modelForKind("analyze") !== modelForKind("questions");
 
   const inviteRows: InviteRow[] = (invites ?? []).map((i) => ({
     id: i.id as string,
@@ -64,11 +71,12 @@ export default async function SettingsPage() {
         <Card>
           <p className="text-sm text-ink-soft">{az.settings.geminiToday}</p>
           <p className="font-serif text-xl text-ink mt-1">
-            {mainCalls ?? 0} / {DAILY_CALL_LIMIT}
+            {mainCalls ?? 0} / {dailyLimitFor("analyze")}
           </p>
           {splitModels ? (
             <p className="mt-1 text-sm text-ink-soft">
-              {az.settings.geminiQuestions}: {questionCalls ?? 0} / {DAILY_CALL_LIMIT}
+              {az.settings.geminiQuestions}: {questionCalls ?? 0} /{" "}
+              {dailyLimitFor("questions")}
             </p>
           ) : null}
         </Card>

@@ -71,9 +71,21 @@ export async function generateJson(opts: {
 
   let lastError: unknown;
   for (const model of models) {
+    const startedAt = Date.now();
     try {
-      return await callOnce(model, opts);
+      const out = await callOnce(model, opts);
+      // HANSI model, NECE vaxtda. Model adi sir deyil, ona gore
+      // jurnala yazilir: ehtiyat modele kecilibmi ve ayarlarin
+      // isləyib-islemediyi yalniz bununla yoxlanila bilir.
+      console.info(
+        "[gemini] model=%s %d ms%s",
+        model,
+        Date.now() - startedAt,
+        model === models[0] ? "" : " (ehtiyat model)",
+      );
+      return out;
     } catch (err) {
+      console.warn("[gemini] model=%s dusdu, %d ms", model, Date.now() - startedAt);
       lastError = err;
       // Siradaki modele kecirik. Burada DOVRE yoxdur: her modele bir
       // cehd. Yeniden cehdi (dayanmadan) brauzer idare edir.

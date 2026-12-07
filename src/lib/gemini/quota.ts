@@ -1,6 +1,6 @@
 import "server-only";
 import { getAdminSupabase } from "@/lib/supabase/server";
-import { env, questionsModel } from "@/lib/env";
+import { env, modelForKind } from "@/lib/env";
 
 /**
  * Gunluk Gemini cagiri hedi.
@@ -17,6 +17,30 @@ import { env, questionsModel } from "@/lib/env";
 export const DAILY_CALL_LIMIT = 18;
 
 /**
+ * Hed MODELDEN modele deyisir.
+ *
+ * Olculdu (07.12.2026 axsam): ana model (`gemini-3.5-flash`) ve
+ * `gemini-3.6-flash` 429 RESOURCE_EXHAUSTED verirken
+ * `gemini-3.5-flash-lite` hele de 200 qaytarirdi — yeni lite modelin
+ * payi acig sekilde daha genisdir. Deqiq reqemi Google dərc etmir
+ * (yalniz AI Studio-da gorunur), ona gore burada SON SOZ bizde deyil:
+ * hed asilanda Google 429 qaytarir, `GeminiError.dailyQuota` onu tutur
+ * ve ekranda Azerice "bugunku hed doldu" yazilir. Bu reqemler yalniz
+ * neziket ucun qabaqlayicidir — 18-i lite modele tetbiq etmek ozumuzu
+ * nahaq yere dayandirmaq olardi.
+ */
+const LITE_DAILY_LIMIT = 120;
+
+function isLite(model: string): boolean {
+  return /lite/i.test(model);
+}
+
+/** Verilen isin modeli ucun gunluk qabaqlayici hed. */
+export function dailyLimitFor(kind: UsageKind): number {
+  return isLite(modelForKind(kind)) ? LITE_DAILY_LIMIT : DAILY_CALL_LIMIT;
+}
+
+/**
  * `gemini_usage` RLS ile qorunur ve yazma siyaseti yoxdur — cedvel
  * qesden yalniz server terefinden doldurulur. Ona gore burada service
  * role client isledilir. Evvel istifadecinin oz clienti isledilirdi,
@@ -28,19 +52,19 @@ export type UsageKind = "analyze" | "transcript" | "questions" | "grade";
  * Hed MODEL BASINA oldugu ucun sayac da model basina olmalidir.
  * Hansi is hansi modelden xerclenir:
  */
-const MAIN_KINDS: UsageKind[] = ["analyze", "transcript"];
-const QUESTION_KINDS: UsageKind[] = ["questions", "grade"];
+const ALL_KINDS: UsageKind[] = ["analyze", "transcript", "questions", "grade"];
 
 /**
- * Verilen isle EYNI modeli paylasan isler.
- * Ayri sual modeli verilmeyibse hamisi bir modeldedir — o zaman butun
- * isler birlikde sayilir, yoxsa hed iki defe xerclenmis olardi.
+ * Verilen isle EYNI MODELI paylasan isler.
+ *
+ * Hed model basinadir, ona gore sayac da model basina olmalidir. Hansi
+ * isin hansi modelde getdiyi `modelForKind()`-dedir: ayri model
+ * verilmeyibse o is esas modele dusur ve onunla birlikde sayilir,
+ * yoxsa hed iki-uc defe xerclenmis olardi.
  */
 function sharesModelWith(kind: UsageKind): UsageKind[] {
-  if (questionsModel === env.GEMINI_MODEL) {
-    return [...MAIN_KINDS, ...QUESTION_KINDS];
-  }
-  return MAIN_KINDS.includes(kind) ? MAIN_KINDS : QUESTION_KINDS;
+  const mine = modelForKind(kind);
+  return ALL_KINDS.filter((k) => modelForKind(k) === mine);
 }
 
 export async function recordGeminiUsage(
@@ -116,5 +140,5 @@ export async function countToday(kind: UsageKind): Promise<number> {
 
 /** Bu isin modelinde hed asilibsa false qaytarir. */
 export async function underDailyLimit(kind: UsageKind): Promise<boolean> {
-  return (await countToday(kind)) < DAILY_CALL_LIMIT;
+  return (await countToday(kind)) < dailyLimitFor(kind);
 }

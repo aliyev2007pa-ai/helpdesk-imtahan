@@ -5,7 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getAdminSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
 import { GeminiError } from "@/lib/gemini/files";
-import { env } from "@/lib/env";
+import { env, transcriptModel } from "@/lib/env";
 import { selfOrigin } from "@/lib/self-origin";
 import { recordGeminiUsage, underDailyLimit } from "@/lib/gemini/quota";
 import { claimRun, renewRun, releaseRun } from "@/lib/pipeline/chain-lock";
@@ -235,6 +235,16 @@ export async function POST(
 
     try {
       const result = await generateJson({
+        // Metn AYRI modelde islenir. OLCULDU (07.12.2026 axsam, eyni
+        // 2 deqiqelik dilim, ders 29):
+        //   gemini-3.5-flash       60-90 sn, cox vaxt 503 "high demand"
+        //   gemini-3.5-flash-lite  15.3 sn, 10.9k token, duzgun Azerice
+        // Hed model basina istek sayi oldugu ucun bu hem SURET, hem de
+        // AYRI PAY qazandirir: ana model tek bir tehlil cagirisinda qalir.
+        model: transcriptModel,
+        // Metn modeli yuklu olanda ana modele kecilir — metn olmasa
+        // ders butovlukde dayanir.
+        fallbackModel: env.GEMINI_MODEL,
         parts: [
           {
             fileData: {

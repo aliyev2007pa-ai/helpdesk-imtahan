@@ -214,8 +214,8 @@ export const az = {
   },
 
   settings: {
-    geminiToday: "Bugünkü Gemini sorğuları",
-    geminiQuestions: "Sual modeli",
+    geminiToday: "Bugünkü Gemini sorğuları (təhlil)",
+    geminiQuestions: "Mətn və suallar",
     title: "Parametrlər",
     inviteBadEmail: "E-poçt ünvanı düzgün deyil.",
     inviteExists: "Bu e-poçt artıq dəvət olunub.",
