@@ -61,12 +61,50 @@ export async function recordGeminiUsage(
 }
 
 /** Bugun bu isin modelinden nece cagiri edilib. */
+/**
+ * Gunluk heddin sifirlandigi an.
+ *
+ * Google-un pulsuz katman heddi SAKIT OKEAN gecesinde sifirlanir
+ * (= Baki 12:00). Sayac evvel `day` sutununu (UTC gunu) isledirdi: bizde
+ * hed 04:00-da sifirlanirdi, Google-da ise 12:00-da — SEKKIZ saat
+ * yanilirdi. Yani sehere qarsi sayac sifirlanir, amma Google hele kohne
+ * gunu sayir: proqram "pay var" deyir, Google 429 qaytarir.
+ *
+ * Burada "indi"nin Sakit Okean saati ile nece vaxt oldugu goturulur ve
+ * o qeder geriye gedilir: yaz/qis saati ferqi ozu-ozune duzelir.
+ */
+function quotaWindowStart(now: Date = new Date()): Date {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Los_Angeles",
+    hour12: false,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(now);
+
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  const hour = get("hour") % 24; // en-US bezen gece yarisini 24 yazir
+  const elapsedMs = ((hour * 60 + get("minute")) * 60 + get("second")) * 1000;
+  return new Date(now.getTime() - elapsedMs);
+}
+
 export async function countToday(kind: UsageKind): Promise<number> {
-  const today = new Date().toISOString().slice(0, 10);
   const { count, error } = await getAdminSupabase()
     .from("gemini_usage")
     .select("id", { count: "exact", head: true })
-    .eq("day", today)
+    .gte("created_at", quotaWindowStart().toISOString())
+    // YALNIZ ugurlu cagirilar sayilir.
+    //
+    // Olculdu (07.12.2026 axsam): Gemini ust-uste 503 "high demand"
+    // qaytardi; hemin axsam 15 cagiri yazildi, yarisi 503 idi. Google
+    // RƏDD ETDIYI isteyi oz payindan saymir — biz sayirdiq, yani oz
+    // payimizi oz elimizle yandirirdiq ve ders dayanirdi.
+    //
+    // Az sayma riski var (meselen model cavabi uretdi, amma bizde vaxt
+    // bitdi): o halda hed asilanda Google 429 qaytarir ve
+    // `GeminiError.dailyQuota` onu tutur. Yani son soz Google-dadir,
+    // bu sayac yalniz neziket ucun qabaqlayicidir.
+    .eq("ok", true)
     .in("kind", sharesModelWith(kind));
 
   if (error) {
