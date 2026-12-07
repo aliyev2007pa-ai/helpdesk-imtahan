@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { getAdminSupabase } from "@/lib/supabase/server";
 import {
   buildLessonExam,
@@ -23,7 +23,7 @@ const bodySchema = z.object({
 
 /** Yeni imtahan yaradir ve sual siyahisini sabitleyir (Bolum 6.4). */
 export async function POST(request: Request) {
-  const user = await requireUser();
+  const user = await requireSession();
   if (!user.ok) {
     return NextResponse.json({ error: az.errors.notAllowed }, { status: user.status });
   }
@@ -90,7 +90,7 @@ export async function POST(request: Request) {
   }
 
   // Imtahan setri SERVICE ROLE ile yazilir. `user_id` serverde
-  // `requireUser()`-den gelir — brauzerden gelen hec bir iddiadan deyil.
+  // `requireSession()`-den gelir — brauzerden gelen hec bir iddiadan deyil.
   //
   // Niye istifadecinin oz clienti deyil: `authenticated` rolunun imtahan
   // cedvellerine yazma icazesi tamamile geri alinib (migrasiya

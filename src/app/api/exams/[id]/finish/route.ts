@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireUser } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
 import { az } from "@/lib/i18n/az";
 
@@ -15,7 +15,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireUser();
+  const user = await requireSession();
   if (!user.ok) {
     return NextResponse.json({ error: az.errors.notAllowed }, { status: user.status });
   }

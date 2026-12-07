@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
+import { verifiedUserId } from "@/lib/supabase/claims";
 
 // Giris tələb olunmayan yollar.
 const PUBLIC_PATHS = ["/giris", "/qeydiyyat"];
@@ -11,6 +12,14 @@ function isPublic(pathname: string) {
 }
 
 export async function proxy(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // API yollari icazeni OZLERI yoxlayir (`requireSession`, `requireUser`,
+  // `requireAdmin`) ve lazim gelse seansi ozleri yenileyir. Evveller
+  // burada da bir Supabase sorgusu gedirdi — her cavab gondermeye,
+  // her yuklemeye ~200 ms elave edirdi. Artiq getmir.
+  if (pathname.startsWith("/api/")) return NextResponse.next({ request });
+
   // Seansi yenilemek ucun cavab obyekti cookie-lerle birlikde qurulur.
   let response = NextResponse.next({ request });
 
@@ -33,25 +42,21 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // getUser() serverde tokeni yoxlayir — getSession()-dan fərqli olaraq
-  // cookie-deki iddiaya inanmir.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // Token YERLI dogrulanir — Supabase-e gedis-gelis yoxdur.
+  // Izah `src/lib/supabase/claims.ts` icindedir.
+  const userId = await verifiedUserId(
+    supabase,
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  );
 
-  const { pathname } = request.nextUrl;
-
-  // API yollari ozleri icazeni yoxlayir; burada yalniz seans yenilenir.
-  if (pathname.startsWith("/api/")) return response;
-
-  if (!user && !isPublic(pathname)) {
+  if (!userId && !isPublic(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/giris";
     url.search = "";
     return NextResponse.redirect(url);
   }
 
-  if (user && isPublic(pathname)) {
+  if (userId && isPublic(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     url.search = "";

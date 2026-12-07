@@ -203,6 +203,7 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
     <div className="space-y-3">
       <LessonStatusRefresher
         active={working}
+        lessonId={lesson.id}
         // Sual zenciri Vercel-in 508-i ucbatindan ilisirse brauzer onu
         // diriltsin. Yalniz admin: sual ucu admin isteyir.
         nudgeQuestionsFor={

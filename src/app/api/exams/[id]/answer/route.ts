@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { z } from "zod";
-import { requireUser } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
 import { checkClosedAnswer, updateProgress, PASS_SCORE } from "@/lib/exam/grade";
 import { az } from "@/lib/i18n/az";
@@ -22,26 +22,44 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
-  const user = await requireUser();
+  // Govde ve kimlik yoxlamasi eyni vaxtda: kimlik yoxlamasi artiq
+  // yerli oldugu ucun ag cagirisi etmir.
+  const [user, raw, { id }] = await Promise.all([
+    requireSession(),
+    request.json().catch(() => ({})),
+    params,
+  ]);
   if (!user.ok) {
     return NextResponse.json({ error: az.errors.notAllowed }, { status: user.status });
   }
 
-  const { id } = await params;
-  const raw = await request.json().catch(() => ({}));
   const parsed = bodySchema.safeParse(raw);
   if (!parsed.success) {
     return NextResponse.json({ error: az.common.error }, { status: 400 });
   }
 
   // Imtahan istifadecinin oz clienti ile oxunur: RLS basqasinin
-  // imtahanina cavab gondermeyi onsuz da kesir.
+  // imtahanina cavab gondermeyi onsuz da kesir. Sual metni ise service
+  // role ile oxunur (telebe `questions` cedvelini oxuya bilmir).
+  //
+  // Iki sorgu PARALEL gedir: evveller bir-birini gozleyirdi ve her cavab
+  // vermek bir sorgu qeder artiq cekirdi. Suala sahiblik yoxlamasi
+  // asagida, melumat ISLENMEDEN once edilir — demeli paralel oxumaq
+  // hec ne acmir.
   const supabase = await getServerSupabase();
-  const { data: exam } = await supabase
-    .from("exams")
-    .select("id, question_ids, finished_at")
-    .eq("id", id)
-    .maybeSingle();
+  const admin = getAdminSupabase();
+  const [{ data: exam }, { data: question }] = await Promise.all([
+    supabase
+      .from("exams")
+      .select("id, question_ids, finished_at")
+      .eq("id", id)
+      .maybeSingle(),
+    admin
+      .from("questions")
+      .select("id, type, correct_answer, explanation, evidence_seconds, source")
+      .eq("id", parsed.data.questionId)
+      .maybeSingle(),
+  ]);
 
   if (!exam) {
     return NextResponse.json({ error: az.errors.notFound }, { status: 404 });
@@ -53,15 +71,6 @@ export async function POST(
   if (!ids.includes(parsed.data.questionId)) {
     return NextResponse.json({ error: az.errors.notFound }, { status: 404 });
   }
-
-  // Sual metni ve dogru cavab service role ile oxunur (telebe `questions`
-  // cedvelini oxuya bilmir).
-  const admin = getAdminSupabase();
-  const { data: question } = await admin
-    .from("questions")
-    .select("id, type, correct_answer, explanation, evidence_seconds, source")
-    .eq("id", parsed.data.questionId)
-    .maybeSingle();
 
   if (!question) {
     return NextResponse.json({ error: az.errors.notFound }, { status: 404 });
@@ -117,10 +126,15 @@ export async function POST(
     return NextResponse.json({ error: az.common.error }, { status: 500 });
   }
 
-  await updateProgress(admin, {
-    userId: user.userId,
-    questionId: parsed.data.questionId,
-    score,
+  // Leitner qutusu (tekrar cedveli) CAVAB GONDERILDIKDEN SONRA yenilenir.
+  // Ekranda gorunen hec ne ondan asili deyil, ona gore istifadeci onu
+  // gozlemir. `after` Next-e deyir ki, bu isi cavabdan sonra bitir.
+  after(async () => {
+    await updateProgress(admin, {
+      userId: user.userId,
+      questionId: parsed.data.questionId,
+      score,
+    });
   });
 
   return NextResponse.json({
