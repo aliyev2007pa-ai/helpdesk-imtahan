@@ -8,6 +8,7 @@ import { ReselectVideoButton } from "@/components/ReselectVideoButton";
 import { EditLessonTitle } from "@/components/EditLessonTitle";
 import { FrameGallery, type GalleryFrame } from "@/components/FrameGallery";
 import { QuestionList, type AdminQuestion } from "@/components/QuestionList";
+import { StartLessonExamButton } from "@/components/StartLessonExamButton";
 import { az } from "@/lib/i18n/az";
 
 type Status = keyof typeof az.lessons.status;
@@ -22,36 +23,27 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   const { id } = await params;
   const supabase = await getServerSupabase();
 
-  const { data: lesson } = await supabase
-    .from("lessons")
-    .select(
-      "id, lesson_number, title, summary, transcript, duration_seconds, status, error_message, failed_step, gemini_file_expires_at",
-    )
-    .eq("id", id)
-    .maybeSingle();
-
-  if (!lesson) notFound();
-
-  const status = lesson.status as Status;
-  const working = status !== "ready" && status !== "failed";
-
-  // Video Google-da 48 saat qalir: muddet bitmeyibse tehlili yeniden
-  // islede bilerik, butun faylı yeniden yuklemeden.
-  const fileAlive =
-    !!lesson.gemini_file_expires_at &&
-    new Date(lesson.gemini_file_expires_at as string) > new Date();
-  // Video Google-da durdugu muddetce tehlili yeniden islede bilerik.
-  // Ders bitmeyibse duyme gorunur: "capturing_frames"de ilisib qalmis
-  // ders de bura girir — evvelki kodla tehlil yarimciq bitmis ola biler.
-  const canRetryAnalyze = fileAlive && status !== "ready" && status !== "uploading";
-
+  // BUTUN mustaqil sorgular bir dalgada gedir (olculdu 07.12.2026):
+  // evvel ders -> 5-lik dalga -> getUser -> profiles -> imzali unvanlar
+  // -> suallar seklinde ALTI ardicil gedis-gelis var idi. Indi iki
+  // dalga: burada 7 paralel sorgu, asagida 2.
   const [
+    { data: lesson },
     { data: concepts },
     { count: frameCount },
     { count: segmentCount },
     { data: lastSegment },
     { data: frameRows },
+    { data: adminFlag },
+    { data: analytics },
   ] = await Promise.all([
+    supabase
+      .from("lessons")
+      .select(
+        "id, lesson_number, title, summary, transcript, duration_seconds, status, error_message, failed_step, gemini_file_expires_at",
+      )
+      .eq("id", id)
+      .maybeSingle(),
     supabase
       .from("concepts")
       .select("id, name, description, timestamp_seconds, topics(name)")
@@ -74,41 +66,76 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
       .select("id, caption, timestamp_seconds, storage_path")
       .eq("lesson_id", id)
       .order("timestamp_seconds", { ascending: true }),
+    // Rol: `getUser()` + `profiles` evezine tek RPC.
+    supabase.rpc("is_admin"),
+    // Sual sayi (dersden / AI). Telebe `questions` cedvelini oxuya
+    // bilmir — orada dogru cavablar var — ona gore sayi RPC-den gelir.
+    supabase.rpc("get_analytics"),
   ]);
 
+  if (!lesson) notFound();
+
   // Suallar siyahisinda dogru cavablar var: yalniz admine gosterilir.
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const { data: profile } = user
-    ? await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle()
-    : { data: null };
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = adminFlag === true;
+
+  // Sual sayi: plan Bolum 3 bunu HER kesin gormesini isteyir (telebe de).
+  // `get_analytics()` yalniz `status = 'ready'` derslerin suallarini sayir.
+  const lessonStat = (
+    (analytics as {
+      lessons?: { id: string; total: number; fromLesson: number; fromAi: number }[];
+    } | null)?.lessons ?? []
+  ).find((l) => l.id === lesson.id);
+
+  const status = lesson.status as Status;
+  const working = status !== "ready" && status !== "failed";
+
+  // Video Google-da 48 saat qalir: muddet bitmeyibse tehlili yeniden
+  // islede bilerik, butun faylı yeniden yuklemeden.
+  const fileAlive =
+    !!lesson.gemini_file_expires_at &&
+    new Date(lesson.gemini_file_expires_at as string) > new Date();
+  // Video Google-da durdugu muddetce tehlili yeniden islede bilerik.
+  // Ders bitmeyibse duyme gorunur: "capturing_frames"de ilisib qalmis
+  // ders de bura girir — evvelki kodla tehlil yarimciq bitmis ola biler.
+  const canRetryAnalyze = fileAlive && status !== "ready" && status !== "uploading";
+
 
   // --- Sekiller -----------------------------------------------------------
   // Kova gizlidir: unvanlar imzalanir. Bir saat kifayetdir, sehife onsuz da
   // her istekde yeniden qurulur.
   const withPath = (frameRows ?? []).filter((f) => f.storage_path);
-  let gallery: GalleryFrame[] = [];
-  if (withPath.length > 0) {
-    const { data: signed } = await supabase.storage
-      .from("frames")
-      .createSignedUrls(
-        withPath.map((f) => f.storage_path as string),
-        60 * 60,
-      );
-    const urlByPath = new Map(
-      (signed ?? []).map((u) => [u.path ?? "", u.signedUrl as string]),
-    );
-    gallery = withPath
-      .map((f) => ({
-        id: f.id as string,
-        url: urlByPath.get(f.storage_path as string) ?? "",
-        caption: (f.caption as string | null) ?? null,
-        timestampSeconds: Number(f.timestamp_seconds),
-      }))
-      .filter((f) => f.url);
-  }
+
+  // IKINCI (ve sonuncu) dalga: imzali unvanlar ve suallar birlikde.
+  // Ikisi bir-birinden asili deyil, ardicil gozlemeye ehtiyac yoxdur.
+  const [{ data: signed }, { data: questionRows }] = await Promise.all([
+    withPath.length > 0
+      ? supabase.storage.from("frames").createSignedUrls(
+          withPath.map((f) => f.storage_path as string),
+          60 * 60,
+        )
+      : Promise.resolve({ data: null }),
+    isAdmin
+      ? supabase
+          .from("questions")
+          .select(
+            "id, type, source, difficulty, prompt, options, correct_answer, explanation, evidence_seconds, is_active, topics(name)",
+          )
+          .eq("lesson_id", id)
+          .order("created_at", { ascending: true })
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const urlByPath = new Map(
+    (signed ?? []).map((u) => [u.path ?? "", u.signedUrl as string]),
+  );
+  const gallery: GalleryFrame[] = withPath
+    .map((f) => ({
+      id: f.id as string,
+      url: urlByPath.get(f.storage_path as string) ?? "",
+      caption: (f.caption as string | null) ?? null,
+      timestampSeconds: Number(f.timestamp_seconds),
+    }))
+    .filter((f) => f.url);
 
   const framesTotal = frameRows?.length ?? 0;
   const framesDone = withPath.length;
@@ -116,16 +143,6 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   const canReselectVideo = framesTotal > 0 && framesDone < framesTotal;
 
   // --- Suallar (yalniz admin gorur: burada dogru cavablar da var) ---------
-  const { data: questionRows } = isAdmin
-    ? await supabase
-        .from("questions")
-        .select(
-          "id, type, source, difficulty, prompt, options, correct_answer, explanation, evidence_seconds, is_active, topics(name)",
-        )
-        .eq("lesson_id", id)
-        .order("created_at", { ascending: true })
-    : { data: null };
-
   const questions: AdminQuestion[] = (questionRows ?? []).map((q) => {
     const topic = Array.isArray(q.topics) ? q.topics[0] : q.topics;
     return {
@@ -196,7 +213,24 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
             {frameCount} {az.lessons.frames.toLowerCase()}
           </span>
         ) : null}
+        {lessonStat && lessonStat.total > 0 ? (
+          <span className="text-ink-soft">
+            {lessonStat.total} {az.lessons.questionCount}
+            {lessonStat.fromAi > 0
+              ? ` (${lessonStat.fromLesson} ${az.lessons.fromLesson} · ${lessonStat.fromAi} ${az.lessons.fromAi})`
+              : ""}
+          </span>
+        ) : null}
       </Card>
+
+      {/* "Bu dersden imtahan" — plan Bolum 3. Sual yoxdursa gosterilmir. */}
+      {lessonStat && lessonStat.total > 0 ? (
+        <StartLessonExamButton
+          lessonId={lesson.id}
+          label={az.lessons.examFromLesson}
+          big
+        />
+      ) : null}
 
       {status === "failed" && lesson.error_message ? (
         <Card className="border-rust text-sm text-rust">{lesson.error_message}</Card>

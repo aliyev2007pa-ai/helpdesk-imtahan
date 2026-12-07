@@ -4,6 +4,7 @@ import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
 import { Card, PageTitle } from "@/components/ui";
 import { PASS_SCORE } from "@/lib/exam/grade";
 import { GradeOpenTrigger } from "@/components/GradeOpenTrigger";
+import { StartLessonExamButton } from "@/components/StartLessonExamButton";
 import { toneFor, mmss } from "@/lib/score";
 import { az } from "@/lib/i18n/az";
 
@@ -233,6 +234,12 @@ export default async function ResultPage(props: PageProps<"/imtahan/[id]/netice"
           </ul>
         )}
       </Card>
+
+      {/* "Sehvleri tekrarla" — plan Bolum 3. Sehv varsa derhal yeni
+          sehv imtahani acilir; yoxdursa duyme gosterilmir. */}
+      {wrong.length > 0 ? (
+        <StartLessonExamButton mode="mistakes" label={az.result.repeatMistakes} big />
+      ) : null}
 
       <Link
         href="/imtahan"

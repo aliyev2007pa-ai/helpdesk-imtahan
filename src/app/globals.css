@@ -14,8 +14,8 @@
   --color-orange: #d9822b;
   --color-olive: #5e8b4a;
 
-  --font-serif: var(--font-noto-serif), Georgia, serif;
-  --font-sans: var(--font-noto-sans), system-ui, sans-serif;
+  --font-serif: var(--font-heading), Georgia, serif;
+  --font-sans: var(--font-body), system-ui, sans-serif;
 
   --radius-card: 8px;
 }

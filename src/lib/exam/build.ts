@@ -388,14 +388,6 @@ export async function buildMistakesExam(
   return { questionIds: weak.map((p) => p.id), lessonIds };
 }
 
-/**
- * "Sehvlerim" sayaci: esas sehifede gosterilen reqem.
- * Imtahan qurmur, yalniz sayir.
- */
-export async function countMistakes(
-  supabase: SupabaseClient,
-  userId: string,
-): Promise<number> {
-  const built = await buildMistakesExam(supabase, { userId, includeAiExtra: true });
-  return built.questionIds.length;
-}
+// `countMistakes()` buradan goturuldu (07.12.2026): sayma artiq bazada,
+// `get_analytics()` RPC-sinin icinde olur. Butun suallari Node terefe
+// cekmek 150 ders olanda bahali idi.

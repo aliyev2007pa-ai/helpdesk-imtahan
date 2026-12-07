@@ -7,10 +7,19 @@ import { DAILY_CALL_LIMIT, countToday } from "@/lib/gemini/quota";
 
 export default async function SettingsPage() {
   const supabase = await getServerSupabase();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
 
+  // Devet siyahisi RLS ile qorunur: admin olmayana bos gelir. Ona gore
+  // onu SERTSIZ, istifadeci melumati ile PARALEL sorgulayiriq — evvel
+  // ardicil gedirdi.
+  const [{ data: auth }, { data: invites }] = await Promise.all([
+    supabase.auth.getUser(),
+    supabase
+      .from("invites")
+      .select("id, email, used_at")
+      .order("created_at", { ascending: false }),
+  ]);
+
+  const user = auth?.user ?? null;
   const { data: profile } = user
     ? await supabase
         .from("profiles")
@@ -27,15 +36,6 @@ export default async function SettingsPage() {
   const mainCalls = isAdmin ? await countToday("transcript") : null;
   const questionCalls = isAdmin ? await countToday("questions") : null;
   const splitModels = mainCalls !== questionCalls;
-
-  // Devet siyahisi: RLS yalniz admine gosterir, ona gore istifadecinin
-  // oz clienti ile oxunur — admin olmayanda bos gelir.
-  const { data: invites } = isAdmin
-    ? await supabase
-        .from("invites")
-        .select("id, email, used_at")
-        .order("created_at", { ascending: false })
-    : { data: null };
 
   const inviteRows: InviteRow[] = (invites ?? []).map((i) => ({
     id: i.id as string,

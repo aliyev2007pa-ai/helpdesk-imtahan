@@ -2,39 +2,49 @@ import Link from "next/link";
 import { az } from "@/lib/i18n/az";
 import { Card, PageTitle } from "@/components/ui";
 import { QuickExamButtons } from "@/components/QuickExamButtons";
-import { requireUser } from "@/lib/auth";
-import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
-import { countMistakes } from "@/lib/exam/build";
+import { getServerSupabase } from "@/lib/supabase/server";
 import { toneFor } from "@/lib/score";
 
 /**
  * Esas sehife.
  *
- * "Umumi bilik" ve "Yoxlanilmis suallar" faizleri Faz 6-da (`get_analytics`)
- * dolacaq; burada hele "—" gorunur. Son imtahan ve sehv sayaci isleyir.
+ * Butun reqemler `get_analytics()` RPC-sinden gelir: umumi bilik faizi,
+ * kapsam ve sehv sayaci. Hec bir hesab Node terefinde aparilmir.
  */
 export default async function HomePage() {
-  const user = await requireUser();
   const supabase = await getServerSupabase();
 
-  // Umumi bilik faizi analiz RPC-sinden gelir (Bolum 6.5): tek cagiri,
-  // yalniz cagiran istifadecinin melumati.
-  const { data: analytics } = await supabase.rpc("get_analytics");
-  const overall = (
-    analytics as { overall?: { knowledge: number | null; total: number; answered: number } } | null
-  )?.overall;
+  // Butun reqemler TEK RPC-den gelir (Bolum 6.5): umumi bilik, kapsam ve
+  // sehv sayaci. Son imtahan ayri, amma PARALEL sorgulanir — ardicil
+  // gozleme olmasin.
+  const [{ data: analytics }, { data: lastExam }, { data: processing }] =
+    await Promise.all([
+      supabase.rpc("get_analytics"),
+      supabase
+        .from("exams")
+        .select("id, score_percent, finished_at")
+        .not("finished_at", "is", null)
+        .order("finished_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      // Emal olunan ders varsa esas sehifede gorunsun (plan Bolum 3):
+      // istifadeci video yukleyib cixirsa, hansi merhededir deye ders
+      // sehifesini axtarmasin.
+      supabase
+        .from("lessons")
+        .select("id, lesson_number, title, status")
+        .not("status", "in", "(ready,failed)")
+        .order("lesson_number", { ascending: true })
+        .limit(1)
+        .maybeSingle(),
+    ]);
 
-  const { data: lastExam } = await supabase
-    .from("exams")
-    .select("id, score_percent, finished_at")
-    .not("finished_at", "is", null)
-    .order("finished_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  // Sehv sayaci service role ile hesablanir: `questions` cedvelini telebe
-  // oxuya bilmir, amma oz tekrar qutulari onundur.
-  const mistakeCount = user.ok ? await countMistakes(getAdminSupabase(), user.userId) : 0;
+  const stats = analytics as {
+    overall?: { knowledge: number | null; total: number; answered: number };
+    mistakes?: number;
+  } | null;
+  const overall = stats?.overall;
+  const mistakeCount = stats?.mistakes ?? 0;
 
   return (
     <div className="space-y-3">
@@ -78,6 +88,28 @@ export default async function HomePage() {
           <p className="mt-1 font-serif text-2xl text-ink">{mistakeCount}</p>
         </Card>
       </div>
+
+      {processing ? (
+        <Link href={`/dersler/${processing.id}`} prefetch className="block">
+          <Card className="flex items-center gap-3 transition-colors hover:border-teal">
+            <span
+              aria-hidden="true"
+              className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-mustard"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm text-ink-soft">{az.home.processing}</span>
+              <span className="block truncate text-ink">
+                {(processing.title as string | null) ??
+                  `${az.pipeline.lesson} ${processing.lesson_number}`}
+              </span>
+              <span className="block text-xs text-teal">
+                {az.lessons.status[processing.status as keyof typeof az.lessons.status] ??
+                  (processing.status as string)}
+              </span>
+            </span>
+          </Card>
+        </Link>
+      ) : null}
 
       {overall && overall.total === 0 ? (
         <Card>

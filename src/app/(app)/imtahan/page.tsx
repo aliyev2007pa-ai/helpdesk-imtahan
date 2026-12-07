@@ -1,19 +1,19 @@
 import Link from "next/link";
-import { getServerSupabase, getAdminSupabase } from "@/lib/supabase/server";
+import { getServerSupabase } from "@/lib/supabase/server";
 import { Card, PageTitle } from "@/components/ui";
 import { StartExamForm } from "@/components/StartExamForm";
-import { countMistakes } from "@/lib/exam/build";
-import { requireUser } from "@/lib/auth";
 import { az } from "@/lib/i18n/az";
 
 /** Imtahan basligi: uc rejim de buradan baslayir (Bolum 6.4). */
 export default async function ExamStartPage() {
   const supabase = await getServerSupabase();
-  const user = await requireUser();
 
-  // Yalniz hazir dersler imtahana girir (Bolum 6.4): istifadeci
-  // yuklemediyi dersden sual gormemelidir.
-  const [{ data: lessons }, { data: unfinished }] = await Promise.all([
+  // Uc sorgu da PARALEL gedir: ardicil gozleme olmasin.
+  //
+  // Sehv sayaci analiz RPC-sinden gelir. Evvel `countMistakes()` butun
+  // aktiv suallari Node terefe cekib orada suzurdu — 150 ders olanda
+  // min-min setir. Indi sayma bazada olur (olculdu: 30 ms).
+  const [{ data: lessons }, { data: unfinished }, { data: analytics }] = await Promise.all([
     supabase
       .from("lessons")
       .select("id, lesson_number, title")
@@ -28,6 +28,7 @@ export default async function ExamStartPage() {
       .order("started_at", { ascending: false })
       .limit(1)
       .maybeSingle(),
+    supabase.rpc("get_analytics"),
   ]);
 
   const ready = (lessons ?? []).map((l) => ({
@@ -36,9 +37,7 @@ export default async function ExamStartPage() {
     title: (l.title as string | null) ?? null,
   }));
 
-  // Sehv sayaci service role ile hesablanir: `questions` cedvelini
-  // telebe oxuya bilmir, amma oz tekrar qutulari onundur.
-  const mistakeCount = user.ok ? await countMistakes(getAdminSupabase(), user.userId) : 0;
+  const mistakeCount = (analytics as { mistakes?: number } | null)?.mistakes ?? 0;
 
   const hasLessons = ready.length > 0;
 

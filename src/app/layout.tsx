@@ -1,29 +1,40 @@
 import type { Metadata, Viewport } from "next";
-import { Noto_Sans, Noto_Serif } from "next/font/google";
+import { Figtree, Bitter } from "next/font/google";
 import "./globals.css";
 import { az } from "@/lib/i18n/az";
 
-// Azerice herflerin hamisi (e, g, i, o, s, c, u) latin-ext altkumesindedir.
 /**
+ * SRIFTLER (olculdu 07.12.2026).
+ *
  * `latin-ext` SERTDIR: Azerbaycan elifbasinin `ə` herfi (U+0259) orada
  * yasayir, `latin` altkumesinde yoxdur.
  *
- * `display: "swap"`: srift gelene qeder yazi gorunmez qalmir — fallback
- * ile cizilir, sonra deyisir. Olculdu (05.12.2026): ilk boyanma 1,4 s,
- * srift fayllari ise 417 KB. Ceki siyahisi (`weight: [...]`) vermek bir
- * sey deyismedi — Google bu aileleri deyisken srift kimi verir, Next
- * eyni fayllari yukleyir. 417 KB-i asagi salmaq ucun srift ailesini
- * deyismek lazimdir, bu ise gorunus qerarıdır.
+ * Evvel `Noto Sans` + `Noto Serif` idi. Olcdum: Noto-nun `latin-ext`
+ * faylları nehengdir — 168 KB (sans) + 187 KB (serif). Ailenin ozu
+ * genis elifba destekleyir deye boyledir, bize ise yalniz latin lazimdir.
+ *
+ * Deyisken (variable) fayl olculeri, latin + latin-ext birlikde:
+ *
+ *   Noto Sans   204 KB   |   Noto Serif        223 KB
+ *   Figtree      30 KB   |   Bitter             67 KB
+ *   Manrope      40 KB   |   Literata           71 KB
+ *   Outfit       47 KB   |   Playfair Display   60 KB
+ *
+ * Secim: Figtree (ilig, hendesi, telefonda yaxsi oxunur) + Bitter
+ * (retro slab serif, krem-xardal paletle uygun, basliqlarda oxunakli).
+ * 417 KB -> 97 KB, yeni 320 KB az.
+ *
+ * `display: "swap"`: srift gelene qeder yazi gorunmez qalmir.
  */
-const notoSans = Noto_Sans({
-  variable: "--font-noto-sans",
+const bodyFont = Figtree({
+  variable: "--font-body",
   subsets: ["latin", "latin-ext"],
   style: ["normal"],
   display: "swap",
 });
 
-const notoSerif = Noto_Serif({
-  variable: "--font-noto-serif",
+const headingFont = Bitter({
+  variable: "--font-heading",
   subsets: ["latin", "latin-ext"],
   style: ["normal"],
   display: "swap",
@@ -58,7 +69,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="az"
-      className={`${notoSans.variable} ${notoSerif.variable} h-full antialiased`}
+      className={`${bodyFont.variable} ${headingFont.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
