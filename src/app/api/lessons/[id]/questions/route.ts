@@ -38,6 +38,13 @@ const MAX_ATTEMPTS = 6;
 const RETRY_WAIT_MS = 15_000;
 
 /**
+ * Bir cagirisda bu qeder vaxt ise serf olunur, sonra zencir BIR halqa
+ * uzanir. Bax `transcript/route.ts` — eyni sebeb: ozunu cagiran zencir
+ * besinci halqada Vercel-in "Loop Detected" heddine catirdi.
+ */
+const BUDGET_MS = 170_000;
+
+/**
  * Video QRUPUN ZAMAN ARALIGI ile mehdudlasdirilir.
  *
  * Sebeb olculdu (05.12.2026): `gemini-3.7-flash` 2 deqiqelik videoyu 92
@@ -463,225 +470,257 @@ export async function POST(
   }));
   const frameIds = new Set(frames.map((f) => f.id));
 
-  const currentGroup = groups[group];
   const duration = Number(lesson.duration_seconds ?? 0);
 
-  // Qrupun zaman araligi. Son qrup videonun sonuna qeder gedir ki,
-  // axirda hec ne kenarda qalmasin.
-  const stamps = currentGroup.map((c) => Number(c.timestamp_seconds));
-  const rangeStart = Math.max(0, Math.min(...stamps) - RANGE_BEFORE);
-  const rangeEnd =
-    group === groups.length - 1
-      ? Math.max(duration, Math.max(...stamps) + RANGE_AFTER)
-      : Math.min(duration || Infinity, Math.max(...stamps) + RANGE_AFTER);
-
-  // Metnin yalniz bu araliga dusen hissesi. Butun 40.000 herfi her
-  // cagirida gondermek modeli arali kenar melumata sovq edir.
-  const { data: slices } = await supabase
-    .from("transcript_segments")
-    .select("text, start_seconds, end_seconds")
-    .eq("lesson_id", id)
-    .lt("start_seconds", rangeEnd)
-    .gt("end_seconds", rangeStart)
-    .order("start_seconds", { ascending: true });
-
-  const transcript =
-    (slices ?? []).length > 0
-      ? (slices ?? []).map((s) => s.text as string).join("\n\n")
-      : (lesson.transcript as string);
-
+  // Cavabi derhal veririk; is arxada davam edir.
+  //
+  // QRUPLAR BIR CAGIRIS ICINDE, DOVRE ILE islenir. Evvel her qrup
+  // bitende route ozunu cagirirdi; transkript zenciri ile birlikde
+  // bu, Vercel-in "Loop Detected" (HTTP 508) heddine catirdi.
+  // Etrafli izah `transcript/route.ts` icindedir.
   after(async () => {
-    try {
-      const result = await generateJson({
-        model: questionsModel,
-        // Sual modeli yuklu olanda esas modele kecilir.
-        fallbackModel: env.GEMINI_MODEL,
-        timeoutMs: CALL_TIMEOUT_MS,
-        // VIDEO GONDERILMIR — yalniz metn, anlayislar ve sekil yazilari.
-        //
-        // OLCULDU (07.12.2026 axsam, ders 29, EYNI veri):
-        //   video ile, ana model:  iki defe 240 sn vaxt heddi, sonra
-        //                          1 sual geldi, o da yararsiz idi -> 0 sual
-        //   videosuz, flash-lite:  14.1 sn, 8.0k girdi tokeni, 19 sual,
-        //                          19-u da YARARLI, heç biri atilmadi
-        //
-        // Niye video lazim deyil: bu addima gelende dersin soze-soz
-        // metni, anlayislari (vaxt damgasi ile) ve kadr yazilari onsuz
-        // da hazirdir — ucu de videodan cixarilmisdi. Videonu UCUNCU
-        // defe gondermek eyni melumati tekrar alirdi, hem de pulsuz
-        // katmanin en bahali hissesi ile.
-        parts: [
-          {
-            text: buildPrompt({
-              concepts: currentGroup.map((c) => ({
-                name: c.name as string,
-                description: c.description as string,
-                timestamp_seconds: Number(c.timestamp_seconds),
-              })),
-              // Video yoxdur, ona gore aralig mehdudiyyeti de yoxdur:
-              // butun kadr yazilari verilir, model hansini isletmeyi
-              // ozu secir.
-              frames,
-              transcript,
-              rangeStart,
-              rangeEnd,
-            }),
-          },
-        ],
-        responseSchema,
-        // Suallarda bir az cesid lazimdir, amma uydurma yox.
-        temperature: 0.4,
-      });
+    const deadline = Date.now() + BUDGET_MS;
+    let g = group;
+    let att = attempt;
 
-      const parsed = z.object({ questions: z.array(z.unknown()) }).safeParse(result);
-      if (!parsed.success) throw new GeminiError("Suallar gozlenilen formatda deyil", 502);
+    while (g < groups.length) {
+      const currentGroup = groups[g];
 
-      const conceptByName = new Map(
-        currentGroup.map((c) => [
-          (c.name as string).trim().toLowerCase(),
-          { id: c.id as string, topic_id: (c.topic_id as string | null) ?? null },
-        ]),
-      );
+      // Qrupun zaman araligi. Son qrup videonun sonuna qeder gedir ki,
+      // axirda hec ne kenarda qalmasin.
+      const stamps = currentGroup.map((c) => Number(c.timestamp_seconds));
+      const rangeStart = Math.max(0, Math.min(...stamps) - RANGE_BEFORE);
+      const rangeEnd =
+        g === groups.length - 1
+          ? Math.max(duration, Math.max(...stamps) + RANGE_AFTER)
+          : Math.min(duration || Infinity, Math.max(...stamps) + RANGE_AFTER);
 
-      const rows: Row[] = [];
-      let dropped = 0;
-      // Niye atildi — toplu sayilir. Olculdu (07.12.2026): ders 29-da
-      // "yazilir=0 atilir=1" gorundu, amma sebeb bilinmirdi ve
-      // taparkən log yox idi. Sebebler SAY olaraq yazilir, sualin
-      // metni yazilmir: loglar Vercel-de qalir.
-      const reasons: Record<string, number> = {};
-      const drop = (why: string) => {
-        dropped++;
-        reasons[why] = (reasons[why] ?? 0) + 1;
-      };
+      // Metnin yalniz bu araliga dusen hissesi. Butun 40.000 herfi her
+      // cagirida gondermek modeli arali kenar melumata sovq edir.
+      const { data: slices } = await supabase
+        .from("transcript_segments")
+        .select("text, start_seconds, end_seconds")
+        .eq("lesson_id", id)
+        .lt("start_seconds", rangeEnd)
+        .gt("end_seconds", rangeStart)
+        .order("start_seconds", { ascending: true });
 
-      // `c1` -> 0, `c2` -> 1 ... Etiket esas yoldur, ad ehtiyatdir.
-      const byRef = (ref: string | undefined) => {
-        if (!ref) return undefined;
-        const m = /^\s*\[?\s*c\s*(\d{1,2})\s*\]?\s*$/i.exec(ref);
-        if (!m) return undefined;
-        const c = currentGroup[Number(m[1]) - 1];
-        if (!c) return undefined;
-        return { id: c.id as string, topic_id: (c.topic_id as string | null) ?? null };
-      };
+      const transcript =
+        (slices ?? []).length > 0
+          ? (slices ?? []).map((s) => s.text as string).join("\n\n")
+          : (lesson.transcript as string);
 
-      /**
-       * Adi muqayiseye hazirlayir: kicik herf, diakritikler ASCII-ye,
-       * herf-reqemden basqa her sey atilir.
-       *
-       * NIYE lazimdir: model adi oz sozleri ile yazir. "Sirnaqli
-       * (Inkjet) printerler" yerine "Sirnaqli printerler" yaza biler —
-       * berabərlik tutmur, amma icindelik tutur.
-       */
-      const words = (v: string) =>
-        v
-          .toLowerCase()
-          .replace(/ə/g, "e").replace(/ı/g, "i").replace(/ş/g, "s")
-          .replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ü/g, "u")
-          .replace(/ö/g, "o").replace(/İ/g, "i")
-          .split(/[^a-z0-9]+/)
-          .filter((w) => w.length > 1);
 
-      const wordList = currentGroup.map((c) => ({
-        set: new Set(words(c.name as string)),
-        value: { id: c.id as string, topic_id: (c.topic_id as string | null) ?? null },
-      }));
+      try {
+        const result = await generateJson({
+          model: questionsModel,
+          // Sual modeli yuklu olanda esas modele kecilir.
+          fallbackModel: env.GEMINI_MODEL,
+          timeoutMs: CALL_TIMEOUT_MS,
+          // VIDEO GONDERILMIR — yalniz metn, anlayislar ve sekil yazilari.
+          //
+          // OLCULDU (07.12.2026 axsam, ders 29, EYNI veri):
+          //   video ile, ana model:  iki defe 240 sn vaxt heddi, sonra
+          //                          1 sual geldi, o da yararsiz idi -> 0 sual
+          //   videosuz, flash-lite:  14.1 sn, 8.0k girdi tokeni, 19 sual,
+          //                          19-u da YARARLI, heç biri atilmadi
+          //
+          // Niye video lazim deyil: bu addima gelende dersin soze-soz
+          // metni, anlayislari (vaxt damgasi ile) ve kadr yazilari onsuz
+          // da hazirdir — ucu de videodan cixarilmisdi. Videonu UCUNCU
+          // defe gondermek eyni melumati tekrar alirdi, hem de pulsuz
+          // katmanin en bahali hissesi ile.
+          parts: [
+            {
+              text: buildPrompt({
+                concepts: currentGroup.map((c) => ({
+                  name: c.name as string,
+                  description: c.description as string,
+                  timestamp_seconds: Number(c.timestamp_seconds),
+                })),
+                // Video yoxdur, ona gore aralig mehdudiyyeti de yoxdur:
+                // butun kadr yazilari verilir, model hansini isletmeyi
+                // ozu secir.
+                frames,
+                transcript,
+                rangeStart,
+                rangeEnd,
+              }),
+            },
+          ],
+          responseSchema,
+          // Suallarda bir az cesid lazimdir, amma uydurma yox.
+          temperature: 0.4,
+        });
 
-      /**
-       * Son sans: SOZLERE gore uygunlasdirma.
-       *
-       * Model adi qisaldib yaza biler: "Sirnaqli (Inkjet) printerler"
-       * yerine "Sirnaqli printerler". Herfi-herfine muqayise bunu
-       * tutmur, sozler isə tutur: modelin sozleri anlayisin sozlerinin
-       * icinde (ve ya tersine) tam yerlesirse uygundur.
-       */
-      const byFuzzy = (name: string) => {
-        const mine = new Set(words(name));
-        if (mine.size === 0) return undefined;
-        const fits = (a: Set<string>, b: Set<string>) =>
-          [...a].every((w) => b.has(w));
-        const hits = wordList.filter((n) => fits(mine, n.set) || fits(n.set, mine));
-        // Yalniz BIR anlayisa uyursa qebul edilir. "printerler" kimi
-        // umumi bir ad bir nece anlayisa uyur — onda atmaq duzgundur,
-        // cunki sualı sehv anlayisa baglamaq analizi korlayar.
-        return hits.length === 1 ? hits[0].value : undefined;
-      };
+        const parsed = z.object({ questions: z.array(z.unknown()) }).safeParse(result);
+        if (!parsed.success) throw new GeminiError("Suallar gozlenilen formatda deyil", 502);
 
-      const unmatched: string[] = [];
-      for (const item of parsed.data.questions) {
-        const ok = rawQuestion.safeParse(item);
-        if (!ok.success) {
-          drop("sema-uygun-deyil");
-          continue;
-        }
-        // Uc pille: etiket -> tam ad -> yaxinlasdirilmis ad.
-        const concept =
-          byRef(ok.data.concept_ref) ??
-          conceptByName.get(ok.data.concept_name.trim().toLowerCase()) ??
-          byFuzzy(ok.data.concept_name);
-        if (!concept) {
-          // Ne etiket, ne ad tutdu. Deyeri jurnala yaziriq — yoxsa
-          // sebebi tapmaq mumkun olmur (07.12.2026-da tam bu oldu).
-          if (unmatched.length < 3) {
-            unmatched.push(`ref=${ok.data.concept_ref ?? "-"} ad=${ok.data.concept_name}`);
+        const conceptByName = new Map(
+          currentGroup.map((c) => [
+            (c.name as string).trim().toLowerCase(),
+            { id: c.id as string, topic_id: (c.topic_id as string | null) ?? null },
+          ]),
+        );
+
+        const rows: Row[] = [];
+        let dropped = 0;
+        // Niye atildi — toplu sayilir. Olculdu (07.12.2026): ders 29-da
+        // "yazilir=0 atilir=1" gorundu, amma sebeb bilinmirdi ve
+        // taparkən log yox idi. Sebebler SAY olaraq yazilir, sualin
+        // metni yazilmir: loglar Vercel-de qalir.
+        const reasons: Record<string, number> = {};
+        const drop = (why: string) => {
+          dropped++;
+          reasons[why] = (reasons[why] ?? 0) + 1;
+        };
+
+        // `c1` -> 0, `c2` -> 1 ... Etiket esas yoldur, ad ehtiyatdir.
+        const byRef = (ref: string | undefined) => {
+          if (!ref) return undefined;
+          const m = /^\s*\[?\s*c\s*(\d{1,2})\s*\]?\s*$/i.exec(ref);
+          if (!m) return undefined;
+          const c = currentGroup[Number(m[1]) - 1];
+          if (!c) return undefined;
+          return { id: c.id as string, topic_id: (c.topic_id as string | null) ?? null };
+        };
+
+        /**
+         * Adi muqayiseye hazirlayir: kicik herf, diakritikler ASCII-ye,
+         * herf-reqemden basqa her sey atilir.
+         *
+         * NIYE lazimdir: model adi oz sozleri ile yazir. "Sirnaqli
+         * (Inkjet) printerler" yerine "Sirnaqli printerler" yaza biler —
+         * berabərlik tutmur, amma icindelik tutur.
+         */
+        const words = (v: string) =>
+          v
+            .toLowerCase()
+            .replace(/ə/g, "e").replace(/ı/g, "i").replace(/ş/g, "s")
+            .replace(/ç/g, "c").replace(/ğ/g, "g").replace(/ü/g, "u")
+            .replace(/ö/g, "o").replace(/İ/g, "i")
+            .split(/[^a-z0-9]+/)
+            .filter((w) => w.length > 1);
+
+        const wordList = currentGroup.map((c) => ({
+          set: new Set(words(c.name as string)),
+          value: { id: c.id as string, topic_id: (c.topic_id as string | null) ?? null },
+        }));
+
+        /**
+         * Son sans: SOZLERE gore uygunlasdirma.
+         *
+         * Model adi qisaldib yaza biler: "Sirnaqli (Inkjet) printerler"
+         * yerine "Sirnaqli printerler". Herfi-herfine muqayise bunu
+         * tutmur, sozler isə tutur: modelin sozleri anlayisin sozlerinin
+         * icinde (ve ya tersine) tam yerlesirse uygundur.
+         */
+        const byFuzzy = (name: string) => {
+          const mine = new Set(words(name));
+          if (mine.size === 0) return undefined;
+          const fits = (a: Set<string>, b: Set<string>) =>
+            [...a].every((w) => b.has(w));
+          const hits = wordList.filter((n) => fits(mine, n.set) || fits(n.set, mine));
+          // Yalniz BIR anlayisa uyursa qebul edilir. "printerler" kimi
+          // umumi bir ad bir nece anlayisa uyur — onda atmaq duzgundur,
+          // cunki sualı sehv anlayisa baglamaq analizi korlayar.
+          return hits.length === 1 ? hits[0].value : undefined;
+        };
+
+        const unmatched: string[] = [];
+        for (const item of parsed.data.questions) {
+          const ok = rawQuestion.safeParse(item);
+          if (!ok.success) {
+            drop("sema-uygun-deyil");
+            continue;
           }
-          drop("anlayis-uygun-deyil");
-          continue;
+          // Uc pille: etiket -> tam ad -> yaxinlasdirilmis ad.
+          const concept =
+            byRef(ok.data.concept_ref) ??
+            conceptByName.get(ok.data.concept_name.trim().toLowerCase()) ??
+            byFuzzy(ok.data.concept_name);
+          if (!concept) {
+            // Ne etiket, ne ad tutdu. Deyeri jurnala yaziriq — yoxsa
+            // sebebi tapmaq mumkun olmur (07.12.2026-da tam bu oldu).
+            if (unmatched.length < 3) {
+              unmatched.push(`ref=${ok.data.concept_ref ?? "-"} ad=${ok.data.concept_name}`);
+            }
+            drop("anlayis-uygun-deyil");
+            continue;
+          }
+          const row = toRow(ok.data, id, concept, frameIds);
+          if (!row) {
+            drop(`yararsiz-${ok.data.type}`);
+            continue;
+          }
+          rows.push(row);
         }
-        const row = toRow(ok.data, id, concept, frameIds);
-        if (!row) {
-          drop(`yararsiz-${ok.data.type}`);
-          continue;
+
+        if (unmatched.length > 0) {
+          console.warn("[questions] uygun gelmeyen anlayislar: %s", unmatched.join(" | "));
         }
-        rows.push(row);
-      }
 
-      if (unmatched.length > 0) {
-        console.warn("[questions] uygun gelmeyen anlayislar: %s", unmatched.join(" | "));
-      }
+        console.info(
+          "[questions] lesson=%s qrup=%d/%d geldi=%d yazilir=%d atilir=%d%s",
+          id,
+          g + 1,
+          groups.length,
+          parsed.data.questions.length,
+          rows.length,
+          dropped,
+          dropped > 0 ? " sebeb=" + JSON.stringify(reasons) : "",
+        );
 
-      console.info(
-        "[questions] lesson=%s qrup=%d/%d geldi=%d yazilir=%d atilir=%d%s",
-        id,
-        group + 1,
-        groups.length,
-        parsed.data.questions.length,
-        rows.length,
-        dropped,
-        dropped > 0 ? " sebeb=" + JSON.stringify(reasons) : "",
-      );
-
-      if (rows.length > 0) {
-        const { error } = await supabase.from("questions").insert(rows);
-        if (error) throw new GeminiError(`Suallar yazila bilmedi: ${error.message}`, 500);
-      }
-
-      await recordGeminiUsage("questions", id, true);
-
-      if (group + 1 < groups.length) {
-        if (!(await chainNext(origin, id, group + 1, 1, runId))) {
-          await markFailed(id, runId, az.common.error);
+        if (rows.length > 0) {
+          const { error } = await supabase.from("questions").insert(rows);
+          if (error) throw new GeminiError(`Suallar yazila bilmedi: ${error.message}`, 500);
         }
-      } else {
-        await finish(id, lesson.gemini_file_name as string | null, runId);
+
+        await recordGeminiUsage("questions", id, true);
+
+        g++;
+        att = 1;
+
+        // Dovre uzun surur: kilid kohnelmesin.
+        if (g < groups.length && !(await renewRun("questions", id, runId))) {
+          console.warn("[questions] zencir evezlenib, dovre dayanir: lesson=%s", id);
+          return;
+        }
+      } catch (err) {
+        console.error(
+          "[questions] lesson=%s qrup=%d cehd=%d xeta=%s",
+          id, g, att, err instanceof Error ? err.message : err,
+        );
+        await recordGeminiUsage("questions", id, false);
+
+        const status = err instanceof GeminiError ? err.status : 500;
+        const dailyQuota = err instanceof GeminiError && err.dailyQuota;
+        const retryable = !dailyQuota && (status === 429 || status >= 500);
+
+        if (retryable && att < MAX_ATTEMPTS) {
+          await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
+          att++;
+          // Vaxt varsa EYNI cagirisda yeniden cehd edirik.
+          if (Date.now() < deadline) continue;
+          break;
+        }
+
+        await markFailed(id, runId, dailyQuota ? az.errors.dailyLimit : az.common.error);
+        return;
       }
-    } catch (err) {
-      console.error(
-        "[questions] lesson=%s qrup=%d cehd=%d xeta=%s",
-        id, group, attempt, err instanceof Error ? err.message : err,
-      );
-      await recordGeminiUsage("questions", id, false);
 
-      const status = err instanceof GeminiError ? err.status : 500;
-      const dailyQuota = err instanceof GeminiError && err.dailyQuota;
-      const retryable = !dailyQuota && (status === 429 || status >= 500);
+      if (Date.now() >= deadline) break;
+    }
 
-      if (retryable && attempt < MAX_ATTEMPTS) {
-        await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
-        if (await chainNext(origin, id, group, attempt + 1, runId)) return;
-      }
+    if (g >= groups.length) {
+      await finish(id, lesson.gemini_file_name as string | null, runId);
+      return;
+    }
 
-      await markFailed(id, runId, dailyQuota ? az.errors.dailyLimit : az.common.error);
+    // Yalniz BURADA ozumuzu cagiririq — qrup basina yox, vaxt bitende.
+    console.log("[questions] lesson=%s vaxt doldu, qrup %d-den davam", id, g);
+    if (!(await chainNext(origin, id, g, att, runId))) {
+      await markFailed(id, runId, az.common.error);
     }
   });
 

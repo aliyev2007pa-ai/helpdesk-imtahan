@@ -33,6 +33,14 @@ const MAX_ATTEMPTS = 12;
 /** Kecici xetadan sonra novbeti cehde qeder gozleme. */
 const RETRY_WAIT_MS = 15_000;
 
+/**
+ * Bir cagirisda bu qeder vaxt ise serf olunur, sonra zencir BIR halqa
+ * uzanir. Vercel funksiyasinin heddi 300 saniyedir (`maxDuration`);
+ * olculen en uzun tek Gemini cagirisi 84 saniye idi, ona gore
+ * 170 + 84 = 254 saniye hedden kenarda qalir.
+ */
+const BUDGET_MS = 170_000;
+
 const bodySchema = z.object({
   index: z.number().int().min(0).max(199).optional(),
   attempt: z.number().int().min(1).max(MAX_ATTEMPTS).optional(),
@@ -212,139 +220,182 @@ export async function POST(
   }
 
   // Cavabi derhal veririk; is arxada davam edir.
+  //
+  // DILIMLER BIR CAGIRIS ICINDE, DOVRE ILE islenir — her dilim ucun
+  // ozunu yeniden cagirmir.
+  //
+  // NIYE DEYISDI (istifadeci 09.12.2026: "yeniden analiz dediyimde de
+  // kesiliyor"). Evvel her dilim bitende route ozunu `fetch` ile
+  // cagirirdi ve cavabi GOZLEYIRDI, yani cagirislar ic-ice yigilirdi:
+  //   analyze -> dilim0 -> dilim1 -> dilim2 -> dilim3 -> dilim4
+  // Vercel bu zenciri sonsuz dovre sayir ve BESINCI halqada isteyi
+  // ret edir. Vercel gunluyunde (12:35:19 ve 12:28:36):
+  //   [transcript] novbeti halqa qebul etmedi: HTTP 508
+  // 508 = "Loop Detected". Netice: 45 deqiqelik ders (5 dilim) tam
+  // olaraq sonuncu halqada — hemise eyni yerde — qirilirdi.
+  //
+  // Indi butun dilimler eyni cagirisda bir-birinin ardinca islenir.
+  // Olculen suretle (dilim basina 12-33 saniye) 45 deqiqelik ders tek
+  // cagirisda ~100 saniyede bitir. Vaxt catmasa zencir YALNIZ BIR
+  // halqa uzanir, yani derinlik hec vaxt Vercel-in heddine catmir.
   after(async () => {
-    const startSeconds = index * SEGMENT_SECONDS;
-    const endSeconds = Math.min((index + 1) * SEGMENT_SECONDS, duration);
+    const deadline = Date.now() + BUDGET_MS;
+    let i = index;
+    let att = attempt;
 
-    try {
-      const result = await generateJson({
-        // Metn AYRI modelde islenir. OLCULDU (07.12.2026 axsam, eyni
-        // 2 deqiqelik dilim, ders 29):
-        //   gemini-3.5-flash       60-90 sn, cox vaxt 503 "high demand"
-        //   gemini-3.5-flash-lite  15.3 sn, 10.9k token, duzgun Azerice
-        // Hed model basina istek sayi oldugu ucun bu hem SURET, hem de
-        // AYRI PAY qazandirir: ana model tek bir tehlil cagirisinda qalir.
-        model: transcriptModel,
-        // Metn modeli yuklu olanda ana modele kecilir — metn olmasa
-        // ders butovlukde dayanir.
-        fallbackModel: env.GEMINI_MODEL,
-        parts: [
+    while (i < total) {
+      const startSeconds = i * SEGMENT_SECONDS;
+      const endSeconds = Math.min((i + 1) * SEGMENT_SECONDS, duration);
+
+      try {
+        const result = await generateJson({
+          // Metn AYRI modelde islenir. OLCULDU (07.12.2026 axsam, eyni
+          // 2 deqiqelik dilim, ders 29):
+          //   gemini-3.5-flash       60-90 sn, cox vaxt 503 "high demand"
+          //   gemini-3.5-flash-lite  15.3 sn, 10.9k token, duzgun Azerice
+          // Hed model basina istek sayi oldugu ucun bu hem SURET, hem de
+          // AYRI PAY qazandirir: ana model tek bir tehlil cagirisinda qalir.
+          model: transcriptModel,
+          // Metn modeli yuklu olanda ana modele kecilir — metn olmasa
+          // ders butovlukde dayanir.
+          fallbackModel: env.GEMINI_MODEL,
+          parts: [
+            {
+              fileData: {
+                mimeType: lesson.upload_mime_type ?? "video/mp4",
+                fileUri: lesson.gemini_file_uri as string,
+              },
+              videoMetadata: {
+                startOffset: `${startSeconds}s`,
+                endOffset: `${endSeconds}s`,
+              },
+            },
+            { text: buildPrompt(startSeconds, endSeconds) },
+          ],
+          responseSchema,
+          // RECITATION filtri TESADUFIDIR — olculdu (05.12.2026): eyni
+          // dilim ucun 0.2 kecdi, 0.35 kecdi, 0.5 RECITATION verdi; eyni
+          // dilim eyni ayarla evvel iki defe dusub sonra kecmisdi.
+          // Yeni temperaturu qaldirmaq dermani deyil, derman sadece
+          // yeniden cehddir. Ona gore burada yalniz kicik bir novbelesme
+          // var (ikisi de olculdu, ikisi de kecir) ve temperatur asagi
+          // saxlanilir: transkriptde sedaqet vacibdir, yuksek temperatur
+          // modeli metn uydurmaga sovq edir.
+          temperature: att % 2 === 1 ? 0.2 : 0.35,
+        });
+
+        const parsed = textSchema.safeParse(result);
+        if (!parsed.success) throw new GeminiError("Transkript gozlenilen formatda deyil", 502);
+
+        await supabase.from("transcript_segments").upsert(
           {
-            fileData: {
-              mimeType: lesson.upload_mime_type ?? "video/mp4",
-              fileUri: lesson.gemini_file_uri as string,
-            },
-            videoMetadata: {
-              startOffset: `${startSeconds}s`,
-              endOffset: `${endSeconds}s`,
-            },
+            lesson_id: id,
+            idx: i,
+            start_seconds: startSeconds,
+            end_seconds: endSeconds,
+            text: parsed.data.text,
           },
-          { text: buildPrompt(startSeconds, endSeconds) },
-        ],
-        responseSchema,
-        // RECITATION filtri TESADUFIDIR — olculdu (05.12.2026): eyni
-        // dilim ucun 0.2 kecdi, 0.35 kecdi, 0.5 RECITATION verdi; eyni
-        // dilim eyni ayarla evvel iki defe dusub sonra kecmisdi.
-        // Yeni temperaturu qaldirmaq dermani deyil, derman sadece
-        // yeniden cehddir. Ona gore burada yalniz kicik bir novbelesme
-        // var (ikisi de olculdu, ikisi de kecir) ve temperatur asagi
-        // saxlanilir: transkriptde sedaqet vacibdir, yuksek temperatur
-        // modeli metn uydurmaga sovq edir.
-        temperature: attempt % 2 === 1 ? 0.2 : 0.35,
-      });
+          { onConflict: "lesson_id,idx" },
+        );
+        await recordGeminiUsage("transcript", id, true);
 
-      const parsed = textSchema.safeParse(result);
-      if (!parsed.success) throw new GeminiError("Transkript gozlenilen formatda deyil", 502);
+        i++;
+        att = 1;
 
-      await supabase.from("transcript_segments").upsert(
-        {
-          lesson_id: id,
-          idx: index,
-          start_seconds: startSeconds,
-          end_seconds: endSeconds,
-          text: parsed.data.text,
-        },
-        { onConflict: "lesson_id,idx" },
-      );
-      await recordGeminiUsage("transcript", id, true);
-
-      if (index + 1 < total) {
-        if (!(await chainNext(origin, id, index + 1, 1, runId))) {
-          await markFailed(id, runId);
-        }
-      } else {
-        await finish(id, total, runId, origin);
-      }
-    } catch (err) {
-      console.error("[transcript] lesson=%s dilim=%d cehd=%d xeta=%s", id, index, attempt,
-        err instanceof Error ? err.message : err);
-      await recordGeminiUsage("transcript", id, false);
-
-      const status = err instanceof GeminiError ? err.status : 500;
-
-      // --- VIDEONUN SONU: bos dilim xeta DEYIL ---------------------------
-      //
-      // Gemini videonun sonundan o yana bir araliq isteyende
-      // "Unable to process input: the file or media data is empty,
-      // corrupted, or malformed" qaytarir. Bu, videonun xarab olmasi
-      // demek deyil — sadece orada video qalmayib.
-      //
-      // Evveller bu ders dusururdu (istifadeci 09.12.2026: ders iki defe
-      // 5/7-de dayandi). Indi uzunluq brauzerde olculur, yani bu hal
-      // artiq yasanmamalidir — amma olcu tutmayan bir fayl ucun bu
-      // ehtiyat qapi qalir: metn ONSUZ DA TAMDIR, ders ireli gedir.
-      const pastEnd =
-        err instanceof GeminiError &&
-        status === 400 &&
-        /empty, corrupted, or malformed|unable to process input/i.test(err.message);
-
-      if (pastEnd && index > 0) {
-        const { data: have } = await supabase
-          .from("transcript_segments")
-          .select("idx, end_seconds")
-          .eq("lesson_id", id)
-          .order("idx", { ascending: true });
-        const rows = have ?? [];
-        // Evvelki BUTUN dilimler yerindedirse metn tamdir.
-        const complete = rows.length === index && rows.every((r, i) => r.idx === i);
-
-        if (complete) {
-          const realEnd = rows[rows.length - 1].end_seconds as number;
-          console.warn(
-            "[transcript] lesson=%s dilim=%d video bitib — metn tam sayilir, uzunluq %d -> %d",
-            id, index, duration, realEnd,
-          );
-          await supabase
-            .from("lessons")
-            .update({ duration_seconds: realEnd })
-            .eq("id", id);
-          await finish(id, index, runId, origin);
+        // Dovre uzun surur: kilid kohnelmesin. Kilid artiq bizim
+        // deyilse bu zencir evezlenib — sakitce dayaniriq.
+        if (i < total && !(await renewRun("transcript", id, runId))) {
+          console.warn("[transcript] zencir evezlenib, dovre dayanir: lesson=%s", id);
           return;
         }
+      } catch (err) {
+        console.error("[transcript] lesson=%s dilim=%d cehd=%d xeta=%s", id, i, att,
+          err instanceof Error ? err.message : err);
+        await recordGeminiUsage("transcript", id, false);
+
+        const status = err instanceof GeminiError ? err.status : 500;
+
+        // --- VIDEONUN SONU: bos dilim xeta DEYIL -------------------------
+        //
+        // Gemini videonun sonundan o yana bir araliq isteyende
+        // "Unable to process input: the file or media data is empty,
+        // corrupted, or malformed" qaytarir. Bu, videonun xarab olmasi
+        // demek deyil — sadece orada video qalmayib.
+        //
+        // Evveller bu ders dusururdu (istifadeci 09.12.2026: ders iki defe
+        // 5/7-de dayandi). Indi uzunluq brauzerde olculur, yani bu hal
+        // artiq yasanmamalidir — amma olcu tutmayan bir fayl ucun bu
+        // ehtiyat qapi qalir: metn ONSUZ DA TAMDIR, ders ireli gedir.
+        const pastEnd =
+          err instanceof GeminiError &&
+          status === 400 &&
+          /empty, corrupted, or malformed|unable to process input/i.test(err.message);
+
+        if (pastEnd && i > 0) {
+          const { data: have } = await supabase
+            .from("transcript_segments")
+            .select("idx, end_seconds")
+            .eq("lesson_id", id)
+            .order("idx", { ascending: true });
+          const rows = have ?? [];
+          // Evvelki BUTUN dilimler yerindedirse metn tamdir.
+          const complete = rows.length === i && rows.every((r, n) => r.idx === n);
+
+          if (complete) {
+            const realEnd = rows[rows.length - 1].end_seconds as number;
+            console.warn(
+              "[transcript] lesson=%s dilim=%d video bitib — metn tam sayilir, uzunluq %d -> %d",
+              id, i, duration, realEnd,
+            );
+            await supabase
+              .from("lessons")
+              .update({ duration_seconds: realEnd })
+              .eq("id", id);
+            await finish(id, i, runId, origin);
+            return;
+          }
+        }
+
+        // Gunluk hed dolubsa yeniden cehd etmek faydasizdir: Google
+        // saatlarla gozlemeyi teleb edir. Derhal "alinmadi" deyirik ki,
+        // istifadeci sebebi gorsun ve sabah davam etsin.
+        const dailyQuota = err instanceof GeminiError && err.dailyQuota;
+        const retryable = !dailyQuota && (status === 429 || status >= 500);
+
+        if (retryable && att < MAX_ATTEMPTS) {
+          await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
+          att++;
+          // Vaxt varsa EYNI cagirisda yeniden cehd edirik.
+          if (Date.now() < deadline) continue;
+          break;
+        }
+
+        await supabase
+          .from("lessons")
+          .update({
+            status: "failed",
+            failed_step: "transcript",
+            error_message: dailyQuota ? az.errors.dailyLimit : az.common.error,
+          })
+          .eq("id", id);
+        // Kilid acilmalidir, yoxsa istifadeci 8 deqiqe gozlemeli olacaq.
+        await releaseRun("transcript", id, runId);
+        return;
       }
 
-      // Gunluk hed dolubsa yeniden cehd etmek faydasizdir: Google
-      // saatlarla gozlemeyi teleb edir. Derhal "alinmadi" deyirik ki,
-      // istifadeci sebebi gorsun ve sabah davam etsin.
-      const dailyQuota = err instanceof GeminiError && err.dailyQuota;
-      const retryable = !dailyQuota && (status === 429 || status >= 500);
+      // Vaxt doldu: qalani novbeti halqaya veririk.
+      if (Date.now() >= deadline) break;
+    }
 
-      if (retryable && attempt < MAX_ATTEMPTS) {
-        await new Promise((r) => setTimeout(r, RETRY_WAIT_MS));
-        // Eyni runId ile gedirik: kilid zencirde qalir, teze zencir sayilmir.
-        if (await chainNext(origin, id, index, attempt + 1, runId)) return;
-      }
+    if (i >= total) {
+      await finish(id, total, runId, origin);
+      return;
+    }
 
-      await supabase
-        .from("lessons")
-        .update({
-          status: "failed",
-          failed_step: "transcript",
-          error_message: dailyQuota ? az.errors.dailyLimit : az.common.error,
-        })
-        .eq("id", id);
-      // Kilid acilmalidir, yoxsa istifadeci 8 deqiqe gozlemeli olacaq.
-      await releaseRun("transcript", id, runId);
+    // Yalniz BURADA ozumuzu cagiririq — dilim basina yox, vaxt bitende.
+    console.log("[transcript] lesson=%s vaxt doldu, dilim %d-den davam", id, i);
+    if (!(await chainNext(origin, id, i, att, runId))) {
+      await markFailed(id, runId);
     }
   });
 
