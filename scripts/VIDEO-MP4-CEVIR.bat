@@ -20,8 +20,38 @@ rem  Ayrica dosyayi KUCULTUR (720p, CRF 28). Mobil veriyle yukleme
 rem  cok daha hizli olur. Ders videosu icin goruntu kalitesi yeterli.
 rem ====================================================================
 
+rem --- ffmpeg'i BUL ---------------------------------------------------
+rem
+rem  Olculdu 09.12.2026: winget ile kurulan ffmpeg PATH'e EKLENMIYOR.
+rem  Ne "WinGet\Links" kisayolu olusmus, ne de klasor PATH'e girmis.
+rem  Yani sadece "where ffmpeg" demek YETMIYORDU: bu dosyaya cift
+rem  tiklandiginda "ffmpeg bulunamadi" deyip duruyordu. Artik kurulum
+rem  klasorune de bakiyoruz. Surum numarasi degisecegi icin joker (*).
+set "FF="
+
+rem 1) PATH'te varsa en kolayi
 where ffmpeg >nul 2>&1
-if errorlevel 1 (
+if not errorlevel 1 set "FF=ffmpeg"
+
+rem 2) winget paket klasoru
+if not defined FF (
+  for /d %%d in ("%LOCALAPPDATA%\Microsoft\WinGet\Packages\Gyan.FFmpeg*") do (
+    for /d %%e in ("%%~fd\ffmpeg-*") do (
+      if exist "%%~fe\bin\ffmpeg.exe" set "FF=%%~fe\bin\ffmpeg.exe"
+    )
+  )
+)
+
+rem 3) Yaygin elle kurulum yerleri
+if not defined FF (
+  for %%p in (
+    "%LOCALAPPDATA%\Microsoft\WinGet\Links\ffmpeg.exe"
+    "%ProgramFiles%\ffmpeg\bin\ffmpeg.exe"
+    "C:\ffmpeg\bin\ffmpeg.exe"
+  ) do if not defined FF if exist %%p set "FF=%%~p"
+)
+
+if not defined FF (
   echo.
   echo  ffmpeg bulunamadi. Kurmak icin bu komutu calistirin:
   echo.
@@ -63,12 +93,11 @@ if exist "!CIKIS!" (
   goto dongu
 )
 
-rem -crf 28       : kalite/boyut dengesi, ders videosu icin yeterli
+rem -crf 28          : kalite/boyut dengesi, ders videosu icin yeterli
 rem -preset veryfast : hizli cevirir
-rem scale         : en fazla 1280 px genislik, yukseklik otomatik (-2 = cift sayi)
-rem +faststart    : tarayici dosyanin basindan hemen oynatabilir
-rem -y            : ustune yazmayi sor
-ffmpeg -hide_banner -loglevel warning -stats -i "!GIRIS!" ^
+rem scale            : en fazla 1280 px genislik, yukseklik otomatik (-2)
+rem +faststart       : tarayici dosyanin basindan hemen oynatabilir
+"!FF!" -hide_banner -loglevel warning -stats -y -i "!GIRIS!" ^
   -c:v libx264 -crf 28 -preset veryfast ^
   -vf "scale='min(1280,iw)':-2" ^
   -c:a aac -b:a 96k ^
