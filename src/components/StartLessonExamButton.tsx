@@ -62,7 +62,9 @@ export function StartLessonExamButton({
         disabled={pending}
         className={
           big
-            ? "flex h-12 w-full items-center justify-center rounded-card border border-teal font-semibold text-teal disabled:opacity-60"
+            ? // Dolu reng: cerciveli variant krem fonda passiv bir kart kimi
+              // gorunurdu, istifadeci onu duyme saymirdi (09.12.2026).
+              "flex h-12 w-full items-center justify-center rounded-card bg-teal font-semibold text-surface disabled:opacity-60"
             : "shrink-0 rounded-full border border-line px-3 py-1 text-xs font-medium text-teal disabled:opacity-60"
         }
       >

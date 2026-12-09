@@ -3,6 +3,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 import { Card, EmptyState, PageTitle } from "@/components/ui";
 import { az } from "@/lib/i18n/az";
 import { toneFor } from "@/lib/score";
+import { StartLessonExamButton } from "@/components/StartLessonExamButton";
 
 type LessonRow = {
   id: string;
@@ -74,8 +75,17 @@ export default async function LessonsPage() {
               stat && stat.answered > 0 ? (stat.knowledge ?? 0) : null;
             return (
               <li key={lesson.id}>
-                <Link href={`/dersler/${lesson.id}`} prefetch className="block">
-                  <Card className="flex items-center gap-3 transition-colors hover:border-teal">
+                <Card className="flex items-center gap-3 transition-colors hover:border-teal">
+                  {/* Derse kecid ve imtahan duymesi AYRI-AYRI toxunulur:
+                      evveller butun kart bir kecid idi, ona gore icine
+                      duyme qoymaq olmurdu. Istifadeci (09.12.2026) iki
+                      defe "dersden imtahan vere bilmirem" dedi — artiq
+                      duyme siyahida da var, derse girmeye ehtiyac yoxdur. */}
+                  <Link
+                    href={`/dersler/${lesson.id}`}
+                    prefetch
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                  >
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cream font-serif text-sm font-semibold text-ink">
                       {lesson.lesson_number}
                     </span>
@@ -112,8 +122,15 @@ export default async function LessonsPage() {
                         </span>
                       ) : null}
                     </span>
-                  </Card>
-                </Link>
+                  </Link>
+
+                  {lesson.status === "ready" ? (
+                    <StartLessonExamButton
+                      lessonId={lesson.id}
+                      label={az.nav.exam}
+                    />
+                  ) : null}
+                </Card>
               </li>
             );
           })}

@@ -105,13 +105,14 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   // Olculdu (07.12.2026): ders 29-da tam bu hal yarandi — Gemini sual
   // modeli 503 verdi, ders `failed` qaldi ve yeganə duyme butun
   // tehlili yeniden edirdi.
+  //
+  // 09.12.2026: `frames_captured_at` serti goturuldu. Suallar artiq
+  // kadrlari gozlemir (bax sual ucu), ona gore kadri olmayan ders de
+  // buradan davam etdirile biler. Hemcinin `fileAlive` serti goturuldu:
+  // suallar videosuz uredilir, Gemini-deki faylin muddeti bitse de
+  // transkript ve anlayislar bazadadir.
   const questionsStepStuck =
-    isAdmin &&
-    fileAlive &&
-    status !== "ready" &&
-    !!lesson.transcript &&
-    !!lesson.frames_captured_at &&
-    (concepts?.length ?? 0) > 0;
+    isAdmin && status !== "ready" && !!lesson.transcript && (concepts?.length ?? 0) > 0;
 
 
   // --- Sekiller -----------------------------------------------------------
@@ -215,6 +216,26 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
         {lesson.title ?? `${az.pipeline.lesson} ${lesson.lesson_number}`}
       </PageTitle>
 
+      {/* "BU DERSDEN IMTAHAN" — sehifenin EN BASINDA.
+          Istifadeci (07.12 ve 09.12.2026) iki defe "izlediyim dersden
+          imtahan vere bilmirem, duyme yoxdur" dedi. Iki sebeb vardi:
+          (1) duyme asagida, hulase ve anlayislardan sonra idi — telefonda
+          gorunmek ucun cox asagi sursurmek lazim gelirdi;
+          (2) gorunme serti `get_analytics()` RPC-sinden gelen sual sayina
+          baglanmisdi — o cagiri bir sebebden dusse duyme sessizce yox
+          olurdu.
+          Artiq sert `status = 'ready'`-dir: bu deyer `lessons` cedvelinde
+          durur, her kes oxuya bilir ve emal hatti dersi yalniz suallar
+          yazildiqdan SONRA "ready" edir. Sual tapilmasa `/api/exams`
+          onsuz da xeta qaytarir ve duyme onu ekranda yazir. */}
+      {status === "ready" ? (
+        <StartLessonExamButton
+          lessonId={lesson.id}
+          label={az.lessons.examFromLesson}
+          big
+        />
+      ) : null}
+
       {/* Gemini basligi bezen yarimciq cixarir — admin duzelde biler. */}
       {isAdmin ? (
         <EditLessonTitle lessonId={lesson.id} current={lesson.title as string | null} />
@@ -245,17 +266,9 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
         ) : null}
       </Card>
 
-      {/* "Bu dersden imtahan" — plan Bolum 3.
-          Sual yoxdursa duyme yerine SEBEB yazilir: istifadeci (07.12.2026)
-          metn ve sekilleri gorub "bu dersden imtahan vermek ucun duyme
-          yoxdur" dedi — ekran susurdu, o da duymeni axtarirdi. */}
-      {lessonStat && lessonStat.total > 0 ? (
-        <StartLessonExamButton
-          lessonId={lesson.id}
-          label={az.lessons.examFromLesson}
-          big
-        />
-      ) : !working ? (
+      {/* Duyme yuxaridadir. Burada yalniz SEBEB yazilir: ders hazir
+          deyilse ekran susmasin, istifadeci duymeni axtarmasin. */}
+      {status !== "ready" && !working ? (
         <Card className="text-sm text-ink-soft">{az.lessons.noQuestionsYet}</Card>
       ) : null}
 
