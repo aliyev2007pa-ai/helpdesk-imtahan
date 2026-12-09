@@ -1,5 +1,6 @@
 import { az } from "@/lib/i18n/az";
 import { captureFrames } from "@/lib/pipeline/capture-frames";
+import { readVideoDuration } from "@/lib/pipeline/video-duration";
 
 /** Gemini mesgul olanda nece defe yeniden cehd edilsin ve ara ne qeder. */
 export const ATTEMPTS = 10;
@@ -132,8 +133,16 @@ async function runSteps(opts: {
   const { lessonId, file, onNote, signal } = opts;
 
   onNote(az.pipeline.analyzing);
+
+  // Videonun GERCEK uzunlugu burada olculur ve servere gonderilir.
+  // Gemini onu texmin edirdi ve yanilirdi — transkript yanlis sayda
+  // dilime bolunub hemise 5/7-de dusurdu (bax `video-duration.ts`).
+  // Olculmese (`null`) server kohne yola, yeni modelin reqemine qayidir.
+  const durationSeconds = file ? await readVideoDuration(file) : null;
+
   await callWithRetry({
     url: `/api/lessons/${lessonId}/analyze`,
+    body: durationSeconds ? { durationSeconds } : undefined,
     note: az.pipeline.analyzing,
     onNote,
     signal,

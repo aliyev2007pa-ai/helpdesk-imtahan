@@ -281,6 +281,48 @@ export async function POST(
       await recordGeminiUsage("transcript", id, false);
 
       const status = err instanceof GeminiError ? err.status : 500;
+
+      // --- VIDEONUN SONU: bos dilim xeta DEYIL ---------------------------
+      //
+      // Gemini videonun sonundan o yana bir araliq isteyende
+      // "Unable to process input: the file or media data is empty,
+      // corrupted, or malformed" qaytarir. Bu, videonun xarab olmasi
+      // demek deyil — sadece orada video qalmayib.
+      //
+      // Evveller bu ders dusururdu (istifadeci 09.12.2026: ders iki defe
+      // 5/7-de dayandi). Indi uzunluq brauzerde olculur, yani bu hal
+      // artiq yasanmamalidir — amma olcu tutmayan bir fayl ucun bu
+      // ehtiyat qapi qalir: metn ONSUZ DA TAMDIR, ders ireli gedir.
+      const pastEnd =
+        err instanceof GeminiError &&
+        status === 400 &&
+        /empty, corrupted, or malformed|unable to process input/i.test(err.message);
+
+      if (pastEnd && index > 0) {
+        const { data: have } = await supabase
+          .from("transcript_segments")
+          .select("idx, end_seconds")
+          .eq("lesson_id", id)
+          .order("idx", { ascending: true });
+        const rows = have ?? [];
+        // Evvelki BUTUN dilimler yerindedirse metn tamdir.
+        const complete = rows.length === index && rows.every((r, i) => r.idx === i);
+
+        if (complete) {
+          const realEnd = rows[rows.length - 1].end_seconds as number;
+          console.warn(
+            "[transcript] lesson=%s dilim=%d video bitib — metn tam sayilir, uzunluq %d -> %d",
+            id, index, duration, realEnd,
+          );
+          await supabase
+            .from("lessons")
+            .update({ duration_seconds: realEnd })
+            .eq("id", id);
+          await finish(id, index, runId, origin);
+          return;
+        }
+      }
+
       // Gunluk hed dolubsa yeniden cehd etmek faydasizdir: Google
       // saatlarla gozlemeyi teleb edir. Derhal "alinmadi" deyirik ki,
       // istifadeci sebebi gorsun ve sabah davam etsin.

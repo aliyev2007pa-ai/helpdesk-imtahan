@@ -11,6 +11,11 @@ import { az } from "@/lib/i18n/az";
 
 export const maxDuration = 300;
 
+const bodySchema = z.object({
+  /** Brauzerde `<video>` elementinden olculmus uzunluq (saniye). */
+  durationSeconds: z.number().int().positive().max(60 * 60 * 6).optional(),
+});
+
 const analysisSchema = z.object({
   title: z.string().min(1).max(200),
   summary: z.string().min(1).max(4000),
@@ -72,19 +77,38 @@ const responseSchema = {
   required: ["title", "summary", "duration_seconds", "concepts", "frames"],
 };
 
-function buildPrompt(existingTopics: string[]): string {
+const mmss = (t: number) =>
+  `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+
+/**
+ * `knownDuration` brauzerde `<video>` elementinden OLCULMUS uzunluqdur.
+ * Verilibse modele "video bu qeder davam edir" deyilir: yoxsa kadr ve
+ * anlayis vaxt damgalarini videonun sonundan O YANA qoyurdu.
+ */
+function buildPrompt(existingTopics: string[], knownDuration: number | null): string {
   return [
     "Sen Azerbaycan dilinde helpdesk (texniki destek) kursunun bir dersini izleyirsen.",
     "Butun cavabin AZERBAYCAN dilinde olmalidir.",
     "",
     "QAYDA: Yalniz bu videoda hekiketen gosterilen ve danisilan seyleri yaz.",
     "Videoda olmayan hec bir melumat elave etme. Emin olmadigin seyi yazma.",
+    ...(knownDuration
+      ? [
+          "",
+          `VIDEONUN UZUNLUGU DEQIQ BILINIR: ${knownDuration} saniye (${mmss(knownDuration)}).`,
+          "Butun timestamp_seconds qiymetleri 0 ile bu reqem arasinda olmalidir.",
+        ]
+      : []),
     "",
     "Asagidakilari hazirla:",
     "1. title — dersin qisa basligi.",
     "2. summary — dersin 3-6 cumlelik xulasesi.",
-    "3. duration_seconds — videonun tam uzunlugu saniye ile.",
-    "   Bu reqem vacibdir: transkript ona gore hisselere bolunur.",
+    ...(knownDuration
+      ? [`3. duration_seconds — ${knownDuration} yaz (yuxarida verilen deqiq reqem).`]
+      : [
+          "3. duration_seconds — videonun tam uzunlugu saniye ile.",
+          "   Bu reqem vacibdir: transkript ona gore hisselere bolunur.",
+        ]),
     "4. concepts — bu dersde oyrenilen ayri-ayri seyler (meselen 'USB 3.0 portu').",
     "   Her biri ucun: name, topic, description, timestamp_seconds (ilk izah olundugu an).",
     `   topic ucun evvelce bu siyahidan uygun olani sec: ${existingTopics.join(", ")}.`,
@@ -109,6 +133,11 @@ export async function POST(
 
   const { id } = await params;
   const supabase = await getServerSupabase();
+
+  // Brauzerde olculmus gercek uzunluq. Govdesiz istek de keceri olmalidir:
+  // "Tehlili yeniden baslat" yolunda fayl yoxdur, yani olcu de yoxdur.
+  const body = bodySchema.safeParse(await request.json().catch(() => ({})));
+  const measuredDuration = body.success ? (body.data.durationSeconds ?? null) : null;
 
   const { data: lesson } = await supabase
     .from("lessons")
@@ -144,7 +173,7 @@ export async function POST(
             fileUri: lesson.gemini_file_uri,
           },
         },
-        { text: buildPrompt(existingTopics) },
+        { text: buildPrompt(existingTopics, measuredDuration) },
       ],
       responseSchema,
       // Esas model yuklu olanda (olculdu 07.12.2026, 22:26-22:30 Baki:
@@ -193,6 +222,25 @@ export async function POST(
     return NextResponse.json({ error: message }, { status: unreadable ? 422 : 502 });
   }
 
+  // --- Uzunluq: OLCU modelin texmininden ustundur -------------------------
+  //
+  // Gemini-nin verdiyi reqem yoxlanilmir, sadece inanilirdi. 43:55-lik
+  // ders ucun iki ayri cehdde 72:33 ve 62:00 dedi; her ikisinde
+  // transkript videonun sonundan o yana dilim isteyib dusdu. Olcu varsa
+  // modelin reqemi atilir.
+  const duration = measuredDuration ?? analysis.duration_seconds;
+  if (measuredDuration && measuredDuration !== analysis.duration_seconds) {
+    console.warn(
+      "[analyze] lesson=%s uzunluq: olculen=%ds, modelin texmini=%ds — olculen goturuldu",
+      id,
+      measuredDuration,
+      analysis.duration_seconds,
+    );
+  }
+
+  /** Vaxt damgasi videodan kenara cixmasin. */
+  const clamp = (t: number) => Math.max(0, Math.min(t, Math.max(duration - 1, 0)));
+
   // --- Movzular: var olani tap, olmayani elave et -------------------------
   const wantedTopics = [...new Set(analysis.concepts.map((c) => c.topic.trim()))];
   await supabase
@@ -217,7 +265,7 @@ export async function POST(
         topic_id: topicIdByName.get(c.topic.trim()) ?? null,
         name: c.name,
         description: c.description,
-        timestamp_seconds: c.timestamp_seconds,
+        timestamp_seconds: clamp(c.timestamp_seconds),
       })),
     )
     .select("id, name");
@@ -234,7 +282,7 @@ export async function POST(
       analysis.frames.map((f) => ({
         lesson_id: id,
         concept_id: conceptIdByName.get(f.concept_name) ?? null,
-        timestamp_seconds: f.timestamp_seconds,
+        timestamp_seconds: clamp(f.timestamp_seconds),
         caption: f.caption,
       })),
     );
@@ -246,7 +294,7 @@ export async function POST(
       title: analysis.title,
       summary: analysis.summary,
       transcript: null,
-      duration_seconds: analysis.duration_seconds,
+      duration_seconds: duration,
       // Hele "capturing_frames" deyil: transkript dilimleri bundan sonra
       // cixarilir, dersi onlar bitende ireli aparir.
       status: "analyzing",
