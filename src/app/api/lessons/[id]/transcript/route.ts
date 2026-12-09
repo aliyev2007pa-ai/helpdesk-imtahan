@@ -350,21 +350,22 @@ async function finish(
 
   const transcript = (segments ?? []).map((s) => s.text as string).join("\n\n");
 
-  // Kadrlar brauzerde cixarilir ve o qol paralel gedir. Kadrlar artiq
-  // hazirdirsa birbasa sual addimina kecirik; deyilse onlari gozleyirik —
-  // kadrlar bitende `frames-done` ucu sual zencirini ozu baslatacaq.
-  const { data: state } = await supabase
-    .from("lessons")
-    .select("frames_captured_at")
-    .eq("id", lessonId)
-    .maybeSingle();
-  const framesReady = Boolean(state?.frames_captured_at);
-
+  // Transkript hazirdir — SUALLAR DERHAL BASLAYIR.
+  //
+  // Evveller burada kadrlar gozlenilirdi: kadrlar brauzerde cixarilir ve
+  // o qol ilisirse ders `capturing_frames` veziyyetinde qalib sual
+  // addimina hec vaxt kecmirdi. Olculdu 09.12.2026: dort dersin hec
+  // birinde kadr yuklenmemisdi, demeli hec bir ders imtahana hazir
+  // olmurdu. Suallar onsuz da videosuz, transkriptden uredilir — ona
+  // gore kadrlari gozlemeye ehtiyac yoxdur.
+  //
+  // Kadr qolu paralel davam edir: sehife aciqdirsa kadrlar yuklenir ve
+  // sonraki derslerde sekilli suallara imkan verir.
   await supabase
     .from("lessons")
     .update({
       transcript,
-      status: framesReady ? "generating_questions" : "capturing_frames",
+      status: "generating_questions",
       failed_step: null,
       error_message: null,
       // Is bitdi: kilid de ayni yazi ile acilir.
@@ -373,5 +374,5 @@ async function finish(
     })
     .eq("id", lessonId);
 
-  if (framesReady) await startQuestions(origin, lessonId);
+  await startQuestions(origin, lessonId);
 }

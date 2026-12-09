@@ -23,6 +23,24 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // Brauzer kesi (Client Cache).
+    //
+    // Olculdu 09.12.2026: `dynamic` susmaya gore 0-dir, yani istifadeci
+    // bir deqiqe evvel acdigi sehifeye qayitsa bele butun melumat
+    // serverden yeniden getirilir. Telefonda her toxunus ~400-900 ms
+    // gozleme demek idi — istifadecinin "sehife kecidlerinde surekli
+    // gozleyirem" sikayetinin esas sebebi budur.
+    //
+    // 30 saniye: menyu arasinda geden-gelen kecidler DERHAL olur.
+    // Melumat 30 saniyeye qeder kohne ola biler; deyisiklik eden her yer
+    // (imtahan, ders adini deyismek, emal izleyicisi) onsuz da
+    // `router.refresh()` cagirir ve kesi sifirlayir.
+    staleTimes: {
+      dynamic: 30,
+      static: 300,
+    },
+  },
   turbopack: {
     rules: {
       "*.css": {

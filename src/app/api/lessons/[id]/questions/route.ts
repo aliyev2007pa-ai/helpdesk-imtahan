@@ -375,23 +375,28 @@ export async function POST(
     .eq("id", id)
     .maybeSingle();
 
-  if (!lesson?.gemini_file_uri) {
+  if (!lesson) {
     return NextResponse.json({ error: az.errors.notFound }, { status: 404 });
   }
 
-  if (lesson.gemini_file_expires_at && new Date(lesson.gemini_file_expires_at) < new Date()) {
-    return NextResponse.json({ error: az.errors.videoExpired }, { status: 410 });
+  // Suallar artiq VIDEOSUZ uredilir (07.12.2026 deyisikligi): yalniz
+  // transkript ve anlayislar lazimdir. Ona gore burada ne video faylini,
+  // ne de onun bitme tarixini yoxlamiriq — Gemini-deki fayl kohnelse de
+  // suallar yazila biler.
+  if (!lesson.transcript) {
+    return NextResponse.json({ waiting: true, needsTranscript: true });
   }
 
-  // Iki qol paralel gedir: transkript serverde, kadrlar brauzerde.
-  // Suallar IKISI de bitmeden baslamir — hansi sonra bitirse o baslatir.
-  if (!lesson.transcript || !lesson.frames_captured_at) {
-    return NextResponse.json({
-      waiting: true,
-      needsTranscript: !lesson.transcript,
-      needsFrames: !lesson.frames_captured_at,
-    });
-  }
+  // KADRLAR ARTIQ MECBURI DEYIL.
+  //
+  // Evveller bu addim kadrlari da gozleyirdi. Kadrlar brauzerde cixarilir
+  // (video yalniz telefondadir) ve o qol ilisirse sual addimi EBEDI
+  // gozleyirdi. Olculdu 09.12.2026: dort dersin HEC BIRINDE kadr
+  // yuklenmemisdi (0/20, 0/6, 0/10), ona gore hec bir ders imtahana hazir
+  // olmurdu — istifadeci izlediyi dersden imtahan vere bilmirdi.
+  //
+  // Artiq kadr varsa sekilli sual da yazilir, yoxsa yalniz metn suallari.
+  // Imtahan vermek qabiliyyeti kadrlardan asili deyil.
 
   const { data: concepts } = await supabase
     .from("concepts")
