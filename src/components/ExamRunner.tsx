@@ -207,6 +207,11 @@ export function ExamRunner({
     try {
       const res = await fetch(`/api/exams/${examId}/finish`, { method: "POST" });
       if (!res.ok) throw new Error(az.common.error);
+      // Imtahan butun sehifelerdeki reqemleri deyisdirir (bilik faizi,
+      // sehv sayi, ders cubuqlari). `refresh()` brauzer kesini tam
+      // sifirlayir, yoxsa `staleTimes` muddetince kohne reqemler
+      // gorunerdi.
+      router.refresh();
       router.push(`/imtahan/${examId}/netice`);
     } catch {
       setNote(az.common.error);

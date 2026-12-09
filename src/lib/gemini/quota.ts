@@ -1,6 +1,6 @@
 import "server-only";
 import { getAdminSupabase } from "@/lib/supabase/server";
-import { env, modelForKind } from "@/lib/env";
+import { modelForKind } from "@/lib/env";
 
 /**
  * Gunluk Gemini cagiri hedi.

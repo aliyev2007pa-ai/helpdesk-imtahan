@@ -32,12 +32,19 @@ const nextConfig: NextConfig = {
     // gozleme demek idi — istifadecinin "sehife kecidlerinde surekli
     // gozleyirem" sikayetinin esas sebebi budur.
     //
-    // 30 saniye: menyu arasinda geden-gelen kecidler DERHAL olur.
-    // Melumat 30 saniyeye qeder kohne ola biler; deyisiklik eden her yer
-    // (imtahan, ders adini deyismek, emal izleyicisi) onsuz da
-    // `router.refresh()` cagirir ve kesi sifirlayir.
+    // 120 saniye: menyu arasinda geden-gelen kecidler DERHAL olur.
+    // Melumat bu muddete qeder kohne ola biler; deyisiklik eden her yer
+    // (imtahanin bitmesi, ders adini deyismek, silmek, emal izleyicisi)
+    // `router.refresh()` cagirir — o cagiris butun brauzer kesini
+    // sifirlayir, yani deyisen melumat gozlemir.
+    //
+    // 30 saniye idi. Istifadeci (09.12.2026) "sehife kecidlerinde hele
+    // yavasliq var" dedi: 30 saniyeden sonra eyni sehifeye qayitmaq
+    // yeniden serverden getirme demek idi. Imtahanin bitmesine
+    // `router.refresh()` elave olundu, ona gore muddeti uzatmaq
+    // artiq tehlukesizdir.
     staleTimes: {
-      dynamic: 30,
+      dynamic: 120,
       static: 300,
     },
   },
