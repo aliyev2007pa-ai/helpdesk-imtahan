@@ -109,7 +109,10 @@ export function DeletableLessonRow({
           held.current = false;
         }
       }}
-      className={canDelete ? "[-webkit-touch-callout:none]" : undefined}
+      // `select-none`: uzun basanda telefon metni secmeye baslayirdi ve
+      // bas-sax yarimciq qalirdi. `touch-callout` ise iOS-un "linki ac"
+      // pencereciyini dayandirir.
+      className={canDelete ? "select-none [-webkit-touch-callout:none]" : undefined}
     >
       <Card className="flex items-center gap-3 transition-colors hover:border-teal">
         {children}

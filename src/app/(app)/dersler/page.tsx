@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { verifiedUserId } from "@/lib/supabase/claims";
+import { env } from "@/lib/env";
 import { EmptyState, PageTitle } from "@/components/ui";
 import { az } from "@/lib/i18n/az";
 import { toneFor } from "@/lib/score";
@@ -23,26 +25,37 @@ type LessonStat = {
 export default async function LessonsPage() {
   const supabase = await getServerSupabase();
 
-  // Uc sorgu da PARALEL. Rol ucun `is_admin()` RPC-si isledilir:
-  // evvel `getUser()` + `profiles` sorgusu ARDICIL gedirdi, yeni iki
-  // gedis-gelis. RPC tek gedis-gelisdir ve JWT-deki `auth.uid()`-i
-  // isledir.
+  // ROL. Burada evvel `supabase.rpc("is_admin")` cagirilirdi — AMMA o
+  // funksiya 03.12.2026-da `private` semaya kocurulub ve `public`-deki
+  // silinib (20261203183500). PostgREST yalniz `public`-i acir, yani bu
+  // cagiris sessizce xeta qaytarirdi, `adminFlag` hemise `null` idi.
+  // Netice: admin ucun ne "Yeni ders" duymesi, NE DE silme (bas-sax)
+  // gorunurdu — istifadeci 09.12.2026-da bunu bildirdi.
+  //
+  // Indi rol `profiles` cedvelinden oxunur, yani layihenin qalan
+  // hissesi ile eyni yol (`lib/auth.ts`). `verifiedUserId` ag cagirisi
+  // etmir: tokeni yerli dogrulayir.
+  const userId = await verifiedUserId(supabase, env.NEXT_PUBLIC_SUPABASE_URL);
+
+  // Qalan sorgular PARALEL.
   //
   // Sual sayi ve bilik faizi `get_analytics()`-den gelir (plan Bolum 3:
   // "numara, basliq, durum rozeti, sual sayi, bilik yuzdesi cubugu").
   // Telebe `questions` cedvelini OXUYA BILMIR — orada dogru cavablar var —
   // ona gore sayilar RPC-den gelir.
-  const [{ data: lessons }, { data: adminFlag }, { data: analytics }] =
+  const [{ data: lessons }, { data: profile }, { data: analytics }] =
     await Promise.all([
       supabase
         .from("lessons")
         .select("id, lesson_number, title, status")
         .order("lesson_number", { ascending: true }),
-      supabase.rpc("is_admin"),
+      userId
+        ? supabase.from("profiles").select("role").eq("id", userId).maybeSingle()
+        : Promise.resolve({ data: null }),
       supabase.rpc("get_analytics"),
     ]);
 
-  const isAdmin = adminFlag === true;
+  const isAdmin = (profile as { role?: string } | null)?.role === "admin";
   const rows = (lessons ?? []) as LessonRow[];
 
   const statRows = ((analytics as { lessons?: LessonStat[] } | null)?.lessons ??

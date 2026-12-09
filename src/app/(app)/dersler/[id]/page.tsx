@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { verifiedUserId } from "@/lib/supabase/claims";
+import { env } from "@/lib/env";
 import { Card, PageTitle } from "@/components/ui";
 import { LessonStatusRefresher } from "@/components/LessonStatusRefresher";
 import { RetryAnalyzeButton } from "@/components/RetryAnalyzeButton";
@@ -24,6 +26,11 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   const { id } = await params;
   const supabase = await getServerSupabase();
 
+  // ROL: `rpc("is_admin")` ISLEMIRDI — hemin funksiya `private` semada,
+  // PostgREST ise yalniz `public`-i acir (bax `dersler/page.tsx`).
+  // Rol artiq `profiles`-den oxunur. `verifiedUserId` ag cagirisi etmir.
+  const userId = await verifiedUserId(supabase, env.NEXT_PUBLIC_SUPABASE_URL);
+
   // BUTUN mustaqil sorgular bir dalgada gedir (olculdu 07.12.2026):
   // evvel ders -> 5-lik dalga -> getUser -> profiles -> imzali unvanlar
   // -> suallar seklinde ALTI ardicil gedis-gelis var idi. Indi iki
@@ -35,7 +42,7 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
     { count: segmentCount },
     { data: lastSegment },
     { data: frameRows },
-    { data: adminFlag },
+    { data: profile },
     { data: analytics },
   ] = await Promise.all([
     supabase
@@ -67,8 +74,9 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
       .select("id, caption, timestamp_seconds, storage_path")
       .eq("lesson_id", id)
       .order("timestamp_seconds", { ascending: true }),
-    // Rol: `getUser()` + `profiles` evezine tek RPC.
-    supabase.rpc("is_admin"),
+    userId
+      ? supabase.from("profiles").select("role").eq("id", userId).maybeSingle()
+      : Promise.resolve({ data: null }),
     // Sual sayi (dersden / AI). Telebe `questions` cedvelini oxuya
     // bilmir — orada dogru cavablar var — ona gore sayi RPC-den gelir.
     supabase.rpc("get_analytics"),
@@ -77,7 +85,7 @@ export default async function LessonPage({ params }: PageProps<"/dersler/[id]">)
   if (!lesson) notFound();
 
   // Suallar siyahisinda dogru cavablar var: yalniz admine gosterilir.
-  const isAdmin = adminFlag === true;
+  const isAdmin = (profile as { role?: string } | null)?.role === "admin";
 
   // Sual sayi: plan Bolum 3 bunu HER kesin gormesini isteyir (telebe de).
   // `get_analytics()` yalniz `status = 'ready'` derslerin suallarini sayir.
