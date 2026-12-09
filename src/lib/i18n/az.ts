@@ -106,6 +106,13 @@ export const az = {
     noQuestionsYet:
       "Bu dərsin sualları hələ hazır deyil, ona görə buradan imtahana başlamaq olmur. Mətn, anlayışlar və şəkillər hazırdır — yalnız suallar qalıb.",
     reprocess: "Yenidən emal et",
+    deleteLesson: "Dərsi sil",
+    deleteAsk: "Bu dərs tamamilə silinsin?",
+    deleteWarning:
+      "Mətn, anlayışlar, şəkillər və suallar da silinir. Geri alınmır. Sonra eyni dərsi yenidən yükləyə bilərsiniz.",
+    deleteConfirm: "Bəli, sil",
+    deleting: "Silinir…",
+    deleteHint: "Silmək üçün dərsi basıb saxlayın",
     editTitle: "Başlığı dəyiş",
     reselectVideo: "Davam etmək üçün eyni videonu yenidən seçin",
     duplicate: "Bu dərs artıq var — yenidən emal edilsin?",

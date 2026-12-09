@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { Card, EmptyState, PageTitle } from "@/components/ui";
+import { EmptyState, PageTitle } from "@/components/ui";
 import { az } from "@/lib/i18n/az";
 import { toneFor } from "@/lib/score";
 import { StartLessonExamButton } from "@/components/StartLessonExamButton";
+import { DeletableLessonRow } from "@/components/DeletableLessonRow";
 
 type LessonRow = {
   id: string;
@@ -63,6 +64,11 @@ export default async function LessonsPage() {
         ) : null}
       </div>
 
+      {/* Bas-sax gizli hereketdir: yazilmasa tapilmaz. */}
+      {isAdmin && rows.length > 0 ? (
+        <p className="text-xs text-ink-soft">{az.lessons.deleteHint}</p>
+      ) : null}
+
       {rows.length === 0 ? (
         <EmptyState
           text={isAdmin ? az.lessons.emptyAdmin : az.lessons.emptyStudent}
@@ -75,12 +81,18 @@ export default async function LessonsPage() {
               stat && stat.answered > 0 ? (stat.knowledge ?? 0) : null;
             return (
               <li key={lesson.id}>
-                <Card className="flex items-center gap-3 transition-colors hover:border-teal">
-                  {/* Derse kecid ve imtahan duymesi AYRI-AYRI toxunulur:
-                      evveller butun kart bir kecid idi, ona gore icine
-                      duyme qoymaq olmurdu. Istifadeci (09.12.2026) iki
-                      defe "dersden imtahan vere bilmirem" dedi — artiq
-                      duyme siyahida da var, derse girmeye ehtiyac yoxdur. */}
+                {/* Derse kecid ve imtahan duymesi AYRI-AYRI toxunulur:
+                    evveller butun kart bir kecid idi, ona gore icine
+                    duyme qoymaq olmurdu. Istifadeci (09.12.2026) iki
+                    defe "dersden imtahan vere bilmirem" dedi — artiq
+                    duyme siyahida da var, derse girmeye ehtiyac yoxdur.
+                    Karti `DeletableLessonRow` cizir: basib saxlayanda
+                    cop qutusu cixir (yalniz admin). */}
+                <DeletableLessonRow
+                  lessonId={lesson.id}
+                  lessonLabel={`${az.pipeline.lesson} ${lesson.lesson_number}`}
+                  canDelete={isAdmin}
+                >
                   <Link
                     href={`/dersler/${lesson.id}`}
                     prefetch
@@ -130,7 +142,7 @@ export default async function LessonsPage() {
                       label={az.nav.exam}
                     />
                   ) : null}
-                </Card>
+                </DeletableLessonRow>
               </li>
             );
           })}
