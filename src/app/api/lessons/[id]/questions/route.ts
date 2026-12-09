@@ -1,5 +1,5 @@
 import { NextResponse, after } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { matchesInternalKey } from "@/lib/internal-key";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminSupabase } from "@/lib/supabase/server";
@@ -300,14 +300,6 @@ function buildPrompt(opts: {
 }
 
 // ------------------------------------------------------------------ komekci
-function matchesInternalKey(given: string | null): boolean {
-  if (!given) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(env.INTERNAL_TASK_KEY);
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
-
 async function chainNext(
   origin: string,
   lessonId: string,

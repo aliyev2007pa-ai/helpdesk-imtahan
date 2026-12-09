@@ -1,5 +1,5 @@
 import { NextResponse, after } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { matchesInternalKey } from "@/lib/internal-key";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminSupabase } from "@/lib/supabase/server";
@@ -63,23 +63,6 @@ function buildPrompt(startSeconds: number, endSeconds: number): string {
     "Vaxt damgalari videonun en evvelinden sayilsin, bu parcanin evvelinden yox.",
   ].join("\n");
 }
-
-/**
- * Gizli acari sabit zamanda muqayise edir.
- *
- * `===` ilk ferqli herfde dayanir; nezeri olaraq cavab muddetinden
- * acar herf-herf tapila biler. Sebeke gurultusu bunu praktikada cetin
- * edir, amma dogru muqayise onsuz da ucuzdur.
- */
-function matchesInternalKey(given: string | null): boolean {
-  if (!given) return false;
-  const a = Buffer.from(given);
-  const b = Buffer.from(env.INTERNAL_TASK_KEY);
-  // Uzunluqlar ferqlidirse timingSafeEqual atir; evvelce yoxlayiriq.
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
-
 /**
  * Zencirin novbeti halqasini isledir.
  *
