@@ -27,6 +27,27 @@ export async function POST(
   const { id } = await params;
   const supabase = getAdminSupabase();
 
+  // Brauzer kadr kese bilmeyibse sebebi burada yazilir.
+  //
+  // Niye: kadr kesme brauzerde olur ve xetasi orada qalirdi — hec bir
+  // yerde iz buraxmirdi. Ona gore dort dersde kadrlarin niye
+  // yuklenmediyi sonradan tapila bilmedi ve tahmin etmek lazim geldi.
+  // Artiq Vercel gunluyunde gorunur (model adlari ve bu kimi melumat
+  // sirr deyil; acarlar hec vaxt yazilmir).
+  const report = (await request.json().catch(() => null)) as
+    | { done?: number; total?: number; failures?: unknown }
+    | null;
+  if (report && Array.isArray(report.failures) && report.failures.length > 0) {
+    const why = report.failures.filter((f) => typeof f === "string").slice(0, 5);
+    console.error(
+      "[kadr] ders %s: %s/%s hazir, sebebler: %s",
+      id,
+      report.done ?? "?",
+      report.total ?? "?",
+      why.join(" | "),
+    );
+  }
+
   const { data: lesson } = await supabase
     .from("lessons")
     .select("id, transcript, frames_captured_at")

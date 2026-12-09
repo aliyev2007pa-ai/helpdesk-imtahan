@@ -1,0 +1,229 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Kadr kesme testi</title>
+<!--
+  KADR KESME TESTI.
+
+  Niye var: kadrlar brauzerde kesilir (video fayli yalniz orada olur) ve
+  xetasi hec bir yerde iz buraxmirdi. Dort dersin hec birinde kadr
+  yuklenmedi ve sebebini tapmaq ucun tahmin etmek lazim geldi.
+
+  Bu sehife `src/lib/pipeline/capture-frames.ts`-deki MENTIQIN EYNISINI
+  (loadVideo + seekTo + drawToBlob) Supabase olmadan isledir, yani
+  brauzer hissesini tek-tek yoxlamaga imkan verir.
+
+  Sinaq videosu her 30 saniyede renk deyisir. Ona gore kesilen kadrin
+  MERKEZ PIKSELINE baxmaq kifayetdir: renk gozlenilenle usd-uste
+  dusurse, seek dogru aniya getmis demekdir. Beleliklə "kadr alindi"
+  yoxlamasi gozle deyil, olcu ile edilir.
+
+  Islemek ucun: `node scripts/kadr-kesme-testi/server.js <video.mp4>`
+-->
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 20px; max-width: 900px; }
+  table { border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+  th, td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
+  .ok { color: #0a7d2e; font-weight: 600; }
+  .pis { color: #c01616; font-weight: 600; }
+  #xulase { margin-top: 14px; font-size: 16px; font-weight: 600; }
+  .sw { display: inline-block; width: 14px; height: 14px; vertical-align: -2px;
+        border: 1px solid #999; margin-right: 4px; }
+</style>
+
+<h1>Kadr kesme testi</h1>
+<p id="hal">Baslayir…</p>
+<table id="cedvel">
+  <thead>
+    <tr><th>An</th><th>Gozlenilen</th><th>Alinan</th><th>Tip</th><th>Olcu</th><th>Vaxt</th><th>Netice</th></tr>
+  </thead>
+  <tbody></tbody>
+</table>
+<div id="xulase"></div>
+
+<script type="module">
+  // --- capture-frames.ts ile EYNI sabitler -----------------------------
+  const MAX_EDGE = 1280;
+  const QUALITY = 0.75;
+  const SEEK_TIMEOUT_MS = 10_000;
+
+  // --- capture-frames.ts ile EYNI loadVideo ----------------------------
+  function loadVideo(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const video = document.createElement("video");
+      const revoke = () => {
+        URL.revokeObjectURL(url);
+        video.removeAttribute("src");
+        video.load();
+      };
+
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.style.position = "fixed";
+      video.style.left = "-10000px";
+      video.style.width = "1px";
+      video.style.height = "1px";
+      document.body.appendChild(video);
+
+      const timer = setTimeout(() => {
+        revoke();
+        video.remove();
+        reject(new Error("video metadata 30 saniyede oxunmadi"));
+      }, SEEK_TIMEOUT_MS * 3);
+
+      video.onloadedmetadata = async () => {
+        clearTimeout(timer);
+        try {
+          await video.play();
+          video.pause();
+        } catch {
+          /* sessizce */
+        }
+        resolve({ video, revoke: () => { revoke(); video.remove(); } });
+      };
+      video.onerror = () => {
+        clearTimeout(timer);
+        revoke();
+        video.remove();
+        reject(new Error("video acilmadi (format destklenmir?)"));
+      };
+
+      video.src = url;
+    });
+  }
+
+  // --- capture-frames.ts ile EYNI seekTo -------------------------------
+  function seekTo(video, seconds) {
+    return new Promise((resolve, reject) => {
+      const target = Math.min(Math.max(seconds, 0), Math.max(video.duration - 0.1, 0));
+      if (Math.abs(video.currentTime - target) < 0.05 && video.readyState >= 2) {
+        resolve();
+        return;
+      }
+      const done = () => {
+        clearTimeout(timer);
+        video.removeEventListener("seeked", done);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        video.removeEventListener("seeked", done);
+        reject(new Error("seek " + SEEK_TIMEOUT_MS + " ms-de bitmedi"));
+      }, SEEK_TIMEOUT_MS);
+      video.addEventListener("seeked", done, { once: true });
+      video.currentTime = target;
+    });
+  }
+
+  // --- capture-frames.ts ile EYNI drawToBlob (webp -> jpeg yolu) -------
+  function encode(canvas, type) {
+    return new Promise((resolve) => canvas.toBlob((b) => resolve(b), type, QUALITY));
+  }
+
+  async function drawToBlob(video) {
+    const w = video.videoWidth;
+    const h = video.videoHeight;
+    if (!w || !h) throw new Error("video olculeri oxunmadi");
+
+    const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("canvas acilmadi");
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // Merkez piksel: hansi aniya dusduyumuzu yoxlamaq ucun.
+    const px = ctx.getImageData(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1).data;
+
+    for (const type of ["image/webp", "image/jpeg"]) {
+      const blob = await encode(canvas, type);
+      if (blob && blob.type === type) return { blob, px };
+    }
+    throw new Error("sekil webp/jpeg olarak sixilmadi");
+  }
+
+  // --- sinaq videosunun renk bloklari ---------------------------------
+  const BLOKLAR = [
+    [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255],
+    [0, 255, 255], [255, 255, 255], [128, 128, 128], [255, 128, 0], [128, 0, 255],
+  ];
+  const DOZUM = 46; // h264 yuv420p cevrimi rengi bir qeder qaydirir
+
+  const adlar = { "255,0,0": "qirmizi", "0,255,0": "yasil", "0,0,255": "mavi",
+    "255,255,0": "sari", "255,0,255": "benovsəyi", "0,255,255": "goy",
+    "255,255,255": "ag", "128,128,128": "boz", "255,128,0": "narinci",
+    "128,0,255": "mor" };
+  const ad = (c) => adlar[c.join(",")] ?? c.join(",");
+  const sw = (c) => `<span class="sw" style="background:rgb(${c.join(",")})"></span>`;
+
+  const hal = document.getElementById("hal");
+  const tbody = document.querySelector("#cedvel tbody");
+
+  function yaxinBlok(px) {
+    let en = null, enFerq = 1e9;
+    for (const b of BLOKLAR) {
+      const f = Math.abs(b[0] - px[0]) + Math.abs(b[1] - px[1]) + Math.abs(b[2] - px[2]);
+      if (f < enFerq) { enFerq = f; en = b; }
+    }
+    return { blok: en, ferq: enFerq };
+  }
+
+  try {
+    hal.textContent = "Video yuklenir…";
+    const res = await fetch("./video.mp4");
+    if (!res.ok) throw new Error("video.mp4 alinmadi: HTTP " + res.status);
+    const blob = await res.blob();
+    // Brauzer ucun `File` ile `Blob` ferqi yoxdur: ikisi de createObjectURL alir.
+    const file = new File([blob], "ders-sinaq.mp4", { type: "video/mp4" });
+
+    hal.textContent = "Video acilir…";
+    const t0 = performance.now();
+    const { video, revoke } = await loadVideo(file);
+    const acilma = Math.round(performance.now() - t0);
+    hal.textContent = `Video acildi (${acilma} ms, ${video.videoWidth}x${video.videoHeight}, ${video.duration.toFixed(1)} s). Kadrlar kesilir…`;
+
+    // Her 30 saniyelik blokun ORTASI: blok sinirina dusmemek ucun.
+    const anlar = BLOKLAR.map((_, i) => i * 30 + 15);
+    let dogru = 0;
+    const tipler = new Set();
+    let toplamOlcu = 0;
+
+    for (let i = 0; i < anlar.length; i++) {
+      const an = anlar[i];
+      const gozlenilen = BLOKLAR[i];
+      const tr = document.createElement("tr");
+      const b0 = performance.now();
+      try {
+        await seekTo(video, an);
+        const { blob: img, px } = await drawToBlob(video);
+        const ms = Math.round(performance.now() - b0);
+        const { blok, ferq } = yaxinBlok(px);
+        const ok = ferq <= DOZUM && blok.join(",") === gozlenilen.join(",");
+        if (ok) dogru++;
+        tipler.add(img.type);
+        toplamOlcu += img.size;
+        tr.innerHTML = `<td>${an} s</td><td>${sw(gozlenilen)}${ad(gozlenilen)}</td>` +
+          `<td>${sw([px[0], px[1], px[2]])}${ad(blok)} <small>(${px[0]},${px[1]},${px[2]})</small></td>` +
+          `<td>${img.type}</td><td>${(img.size / 1024).toFixed(0)} KB</td><td>${ms} ms</td>` +
+          `<td class="${ok ? "ok" : "pis"}">${ok ? "DOGRU" : "SEHV (ferq " + ferq + ")"}</td>`;
+      } catch (err) {
+        tr.innerHTML = `<td>${an} s</td><td>${sw(gozlenilen)}${ad(gozlenilen)}</td>` +
+          `<td colspan="4">—</td><td class="pis">XETA: ${err.message}</td>`;
+      }
+      tbody.appendChild(tr);
+    }
+
+    revoke();
+    const hamisi = dogru === anlar.length;
+    document.getElementById("xulase").innerHTML =
+      `<span class="${hamisi ? "ok" : "pis"}">${dogru}/${anlar.length} kadr dogru aniya dusdu</span>` +
+      ` — tip: ${[...tipler].join(", ") || "yoxdur"}, orta olcu: ${dogru ? (toplamOlcu / dogru / 1024).toFixed(0) : 0} KB`;
+    hal.textContent = "Bitdi.";
+    window.NETICE = { dogru, hamisi: anlar.length, tipler: [...tipler], acilma };
+  } catch (err) {
+    hal.innerHTML = `<span class="pis">DUSDU: ${err.message}</span>`;
+    window.NETICE = { xeta: err.message };
+  }
+</script>

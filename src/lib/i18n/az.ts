@@ -248,6 +248,7 @@ export const az = {
     retrying: "Gemini məşğuldur, yenidən cəhd edilir",
     transcribing: "Dərsin mətni çıxarılır",
     capturingFrames: "Şəkillər kəsilir",
+    framesPartial: "Bəzi şəkillər alınmadı",
     generatingQuestions: "Suallar hazırlanır",
     framesKeepOpen:
       "Şəkillər kəsilir — bu hissə bitməmiş səhifəni bağlamayın. Sonra telefonu bağlaya bilərsiniz.",

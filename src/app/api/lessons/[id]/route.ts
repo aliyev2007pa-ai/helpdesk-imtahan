@@ -134,6 +134,14 @@ export async function DELETE(
     return NextResponse.json({ error: az.common.error }, { status: 500 });
   }
 
+  // 5) Dersi qalmamis imtahanlar. `lesson_ids` massiv oldugu ucun FK
+  //    qoymaq mumkun deyil, yani 4-cu addim onlari silmir. Qarisiq
+  //    imtahanda bu ders tek qalan ders olsa, imtahan bos qalardi.
+  const { error: pruneError } = await supabase.rpc("prune_orphan_exams");
+  if (pruneError) {
+    console.warn("[lessons] sahibsiz imtahanlar silinmedi: %s", pruneError.message);
+  }
+
   console.info(
     "[lessons] ders %s silindi (%d sekil)",
     lesson.lesson_number,

@@ -153,23 +153,52 @@ async function runSteps(opts: {
   }
 
   onNote(az.pipeline.capturingFrames);
-  const { done, total } = await captureFrames({
-    lessonId,
-    file,
-    signal,
-    onProgress: (d, t) =>
-      onNote(t > 0 ? `${az.pipeline.capturingFrames} (${d}/${t})` : az.pipeline.capturingFrames),
-  });
+
+  let done = 0;
+  let total = 0;
+  let failures: string[] = [];
+  try {
+    const result = await captureFrames({
+      lessonId,
+      file,
+      signal,
+      onProgress: (d, t) =>
+        onNote(t > 0 ? `${az.pipeline.capturingFrames} (${d}/${t})` : az.pipeline.capturingFrames),
+    });
+    done = result.done;
+    total = result.total;
+    failures = result.failures;
+  } catch (err) {
+    // Butovlukde dusme (video acilmadi, baza cavab vermedi). Legv
+    // olunubsa bu xeta deyil, istifadecinin qerari — oldugu kimi qalir.
+    if (signal?.aborted) throw err;
+    failures = [err instanceof Error ? err.message : String(err)];
+  }
 
   // Kadrlar hazirdir: server xeber alir ve transkript de bitibse sual
   // zencirini baslatir. Catismayan kadr varsa ucu "pending" qaytarir ve
   // ders sehifesinde "eyni videonu yeniden secin" duymesi gorunur.
+  // SEBEB SERVERE GONDERILIR. Evveller kadr xetasi yalniz brauzerde
+  // qalirdi ve hec bir yerde yazilmirdi — ona gore dort dersde kadrin
+  // niye yuklenmediyini sonradan tapmaq mumkun olmadi. Artiq Vercel
+  // gunluyunde gorunur.
   await fetch(`/api/lessons/${lessonId}/frames-done`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ done, total, failures }),
     signal,
   }).catch(() => {});
 
-  if (done < total) throw new AnalysisError(az.errors.frameCaptureFailed);
+  // YARIMCIQ KADR DERSI DUSURMUR.
+  //
+  // Suallar transkriptden yazilir, kadrlar yalniz sekilli suallar ucun
+  // lazimdir. Evveller burada xeta atilirdi ve 20 kadrdan 19-u hazir
+  // olsa bele butun ders "dusdu" gorunurdu. Artiq ders davam edir;
+  // catismayan kadr varsa ders sehifesinde "eyni videonu yeniden secin"
+  // duymesi ile tamamlanir.
+  if (done < total) {
+    onNote(`${az.pipeline.framesPartial} (${done}/${total})`);
+  }
 
   // Qalan is serverde: transkript ve suallar. Telefon baglana biler.
   onNote(az.pipeline.transcribing);

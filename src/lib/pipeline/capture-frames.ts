@@ -120,11 +120,32 @@ function seekTo(video: HTMLVideoElement, seconds: number): Promise<void> {
   });
 }
 
-/** Cari kadri sixilmis sekle cevirir. */
-function drawToBlob(video: HTMLVideoElement): Promise<Blob> {
+/** `toBlob`-un vediyi tek bir cehd. */
+function encode(canvas: HTMLCanvasElement, type: string): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), type, QUALITY);
+  });
+}
+
+/**
+ * Cari kadri sixilmis sekle cevirir.
+ *
+ * KOVA YALNIZ webp ve jpeg QEBUL EDIR (olculdu 09.12.2026: `image/png`
+ * gondereninde Storage `415 invalid_mime_type` qaytarir).
+ *
+ * Problem: brauzer `toBlob`-a destklemediyi bir tip verilse sessizce PNG
+ * qaytarir — kohne Safari-de WebP kodlamasi yoxdur. Evvelki kod bu hala
+ * baxib yalniz UZANTINI deyisirdi, amma `contentType`-i blobun ozunden
+ * goturudu, yani PNG gonderilirdi ve yukleme HER DEFE dusurdu. Dort
+ * dersin hec birinde kadr yuklenmemesinin ehtimal olunan sebebi budur.
+ *
+ * Artiq: WebP alinmasa JPEG sinanilir; ikisi de alinmasa anlasilan xeta
+ * verilir.
+ */
+async function drawToBlob(video: HTMLVideoElement): Promise<Blob> {
   const w = video.videoWidth;
   const h = video.videoHeight;
-  if (!w || !h) throw new FrameCaptureError(az.errors.frameCaptureFailed);
+  if (!w || !h) throw new FrameCaptureError("video olculeri oxunmadi");
 
   const scale = Math.min(1, MAX_EDGE / Math.max(w, h));
   const canvas = document.createElement("canvas");
@@ -132,21 +153,16 @@ function drawToBlob(video: HTMLVideoElement): Promise<Blob> {
   canvas.height = Math.round(h * scale);
 
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new FrameCaptureError(az.errors.frameCaptureFailed);
+  if (!ctx) throw new FrameCaptureError("canvas acilmadi");
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (blob) resolve(blob);
-        else reject(new FrameCaptureError(az.errors.frameCaptureFailed));
-      },
-      // WebP destklenmirse brauzer sessizce PNG verir; ona gore asagida
-      // blob.type-a baxib uzantini ona gore secirik.
-      "image/webp",
-      QUALITY,
-    );
-  });
+  for (const type of ["image/webp", "image/jpeg"] as const) {
+    const blob = await encode(canvas, type);
+    // Tip UYGUN GELMELIDIR: brauzer PNG-ye dusubse bu blob isimize yaramir.
+    if (blob && blob.type === type) return blob;
+  }
+
+  throw new FrameCaptureError("sekil webp/jpeg olarak sixilmadi");
 }
 
 /**
@@ -158,7 +174,7 @@ export async function captureFrames(opts: {
   file: File;
   onProgress?: (done: number, total: number) => void;
   signal?: AbortSignal;
-}): Promise<{ done: number; total: number }> {
+}): Promise<{ done: number; total: number; failures: string[] }> {
   const { lessonId, file, onProgress, signal } = opts;
   const supabase = getBrowserSupabase();
 
@@ -176,7 +192,7 @@ export async function captureFrames(opts: {
 
   if (total === 0 || pending.length === 0) {
     onProgress?.(total, total);
-    return { done: total, total };
+    return { done: total, total, failures: [] };
   }
 
   const { data: rows, error: rowsError } = await supabase
@@ -187,31 +203,61 @@ export async function captureFrames(opts: {
   if (rowsError) throw new FrameCaptureError(rowsError.message);
 
   const queue = (rows ?? []) as PendingFrame[];
+  // Alinmayan kadrlarin sebebleri: serverde qeyd olunur ki, novbeti defe
+  // tahmin etmeyek, baxib bilek.
+  const failures: string[] = [];
   const { video, revoke } = await loadVideo(file);
   let done = total - queue.length;
   onProgress?.(done, total);
 
   try {
     for (const frame of queue) {
+      // Legv etmek YEGANE haldir ki, butun isi dayandirir.
       if (signal?.aborted) throw new FrameCaptureError(az.pipeline.cancelled);
 
-      await seekTo(video, Number(frame.timestamp_seconds));
-      const blob = await drawToBlob(video);
-      const ext = blob.type === "image/webp" ? "webp" : "jpg";
-      const path = `${lessonId}/${frame.id}.${ext}`;
+      // BIR KADRIN XETASI QALANLARI DAYANDIRMIR.
+      //
+      // Evveller istenilen xeta (bir seek ilisdi, bir yukleme dusdu)
+      // butun addimi atirdi, yani 20 kadrdan 19-u hazir olsa bele HEC
+      // BIRI qalmirdi. Yarimciq sekil heyyetden yaxsidir: sekilli sual
+      // olanlardan yazilir, qalani ucun ders sehifesinde "eyni videonu
+      // yeniden secin" duymesi var.
+      try {
+        await seekTo(video, Number(frame.timestamp_seconds));
+        const blob = await drawToBlob(video);
+        const ext = blob.type === "image/webp" ? "webp" : "jpg";
+        const path = `${lessonId}/${frame.id}.${ext}`;
 
-      const { error: upErr } = await supabase.storage
-        .from("frames")
-        .upload(path, blob, { contentType: blob.type, upsert: true });
-      if (upErr) throw new FrameCaptureError(upErr.message);
+        // Bir defe yeniden cehd: mobil sebekede tek-tek yukleme dusur.
+        let upErr = (
+          await supabase.storage
+            .from("frames")
+            .upload(path, blob, { contentType: blob.type, upsert: true })
+        ).error;
+        if (upErr) {
+          upErr = (
+            await supabase.storage
+              .from("frames")
+              .upload(path, blob, { contentType: blob.type, upsert: true })
+          ).error;
+        }
+        if (upErr) throw new FrameCaptureError(upErr.message);
 
-      const { error: dbErr } = await supabase
-        .from("frames")
-        .update({ storage_path: path })
-        .eq("id", frame.id);
-      if (dbErr) throw new FrameCaptureError(dbErr.message);
+        const { error: dbErr } = await supabase
+          .from("frames")
+          .update({ storage_path: path })
+          .eq("id", frame.id);
+        if (dbErr) throw new FrameCaptureError(dbErr.message);
 
-      done++;
+        done++;
+      } catch (err) {
+        if (signal?.aborted) throw err;
+        const why = err instanceof Error ? err.message : String(err);
+        // Eyni sebeb tekrarlanirsa bir defe saxlanilir: hesabat qisa olsun.
+        if (!failures.includes(why)) failures.push(why);
+        console.warn("[kadr] %s saniye alinmadi: %s", frame.timestamp_seconds, why);
+      }
+
       onProgress?.(done, total);
 
       // Agir isi hisselere boluruq ki, arayuz donmasin (Bolum 6.8).
@@ -221,5 +267,5 @@ export async function captureFrames(opts: {
     revoke();
   }
 
-  return { done, total };
+  return { done, total, failures };
 }
