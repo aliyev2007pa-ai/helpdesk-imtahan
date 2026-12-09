@@ -52,6 +52,10 @@ export function DeletableLessonRow({
 
   function startHold() {
     if (!canDelete || asking) return;
+    // Cop qutusu artiq cixibsa yeniden saymiriq: yoxsa hemin duymeni
+    // 450 ms-den uzun basanda `onClickCapture` onun oz toxunusunu
+    // udurdu ve duyme islemirdi.
+    if (armed) return;
     held.current = false;
     timer.current = setTimeout(() => {
       held.current = true;
