@@ -1,0 +1,13 @@
+-- DUZELIS. 20261209071000 miqrasiyasi `private` sxemasini yeniden
+-- yaradanda `revoke all ... from authenticated` yazdi ve 20261203183500-de
+-- verilmis USAGE icazesini geri aldi.
+--
+-- Netice: `private.is_admin()` `authenticated` rolu ucun cagirila bilmez
+-- oldu. O funksiya 16 qaydada islenir — lessons/questions/profiles
+-- cedvelleri ve frames/uploads kovalari — yani admin ne yaza, ne de oz
+-- profilini oxuya bilirdi.
+--
+-- Ders: yeni funksiyani qorumaq ucun SXEMA seviyesinde revoke lazim
+-- deyil; funksiya seviyesinde revoke kifayetdir. `pipeline_tick`
+-- `public`-de olmadigi ucun PostgREST onu onsuz da kenara acmir.
+grant usage on schema private to authenticated;

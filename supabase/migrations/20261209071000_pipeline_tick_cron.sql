@@ -16,8 +16,13 @@ create extension if not exists pg_net with schema extensions;
 
 -- Funksiya `private` sxemasinda dayanir: PostgREST yalniz `public`-i
 -- kenara acir, demeli bu funksiya internetden cagirila bilmez.
+--
+-- DIQQET: burada sxema seviyesinde `revoke` ETMEK OLMAZ. Ilk yazilista
+-- elə edildi ve 20261203183500-de `authenticated`-e verilmis USAGE
+-- icazesi silindi; netice olarak `private.is_admin()` cagirila bilmedi
+-- ve ona baglı 16 qayda (lessons, questions, profiles, frames kovasi...)
+-- isden dusdu. Funksiya seviyesindeki `revoke` (asagida) kifayetdir.
 create schema if not exists private;
-revoke all on schema private from public, anon, authenticated;
 
 -- Acar ve unvan KODDA DEYIL, Supabase Vault-dadir. Bu fayl yalniz
 -- onlarin ADINI bilir — burada hec bir sirr yoxdur (plan Bolum 6.9).
