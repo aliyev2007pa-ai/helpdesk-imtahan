@@ -107,6 +107,39 @@ yaz "BASLADI: $CEMI fayl | menbe: $MENBE"
 yaz "hedef: $HEDEF | crf=$CRF en<=$MAXEN"
 yaz "===================================================================="
 
+# --- DRIVE GOZETCISI ---------------------------------------------------
+#
+# OLDU (11.12.2026): Google Drive proqrami isin ortasinda baglandi,
+# G: suruculu tamamile yox oldu. 5 saatliq is ucun bu olumcul idi —
+# qalan butun fayllar "kopyalanmadi" sehvi ile ucub gedecekdi.
+#
+# Ona gore HER fayldan evvel menbe qovlugun yerinde olub-olmadigi
+# yoxlanilir. Yoxdursa: gozleyirik, bir defe Drive-i yeniden aciriq,
+# ve 30 deqiqe erzinde qayitmasa temiz dayaniriq (is davam etdirilen
+# oldugu ucun hec ne itmir — yeniden baslatmaq kifayetdir).
+DRIVE_EXE="/c/Program Files/Google/Drive File Stream/134.0.1.0/GoogleDriveFS.exe"
+drive_gozle() {
+  [ -d "$MENBE" ] && return 0
+  yaz "    !!! MENBE ITDI — Drive baglandi? Gozlenilir..."
+  ACILDI=0
+  for i in $(seq 1 90); do          # 90 x 20 saniye = 30 deqiqe
+    sleep 20
+    if [ "$i" -eq 3 ] && [ "$ACILDI" -eq 0 ] && [ -f "$DRIVE_EXE" ]; then
+      yaz "    Drive yeniden acilir..."
+      "$DRIVE_EXE" >/dev/null 2>&1 &
+      ACILDI=1
+    fi
+    ls /g/ >/dev/null 2>&1          # yolu "oyadir"
+    if [ -d "$MENBE" ]; then
+      yaz "    Drive qayitdi ($((i*20)) saniye), davam edilir"
+      return 0
+    fi
+  done
+  yaz "    XETA: Drive 30 deqiqedir qayitmir. DAYANDI."
+  yaz "    Yeniden baslatmaq kifayetdir — bitmis fayllar atlanacaq."
+  return 1
+}
+
 SAY=0; OLDU=0; ATLANDI=0; SEHV=0
 BASLANGIC=$(date +%s)
 
@@ -121,6 +154,8 @@ for GIRIS in "${FAYLLAR[@]}"; do
     ATLANDI=$((ATLANDI+1))
     continue
   fi
+
+  drive_gozle || break
 
   yaz "[$SAY/$CEMI] $AD"
 
