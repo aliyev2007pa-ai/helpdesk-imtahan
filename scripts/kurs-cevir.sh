@@ -22,7 +22,7 @@
 #    bash scripts/kurs-cevir.sh "<menbe-qovluq>" "<hedef-qovluq>" [crf] [en]
 #
 #  Numune:
-#    bash scripts/kurs-cevir.sh "/g/My Drive/helpdesk-kurs" "/c/Users/DELL/Desktop/DERSLER"
+#    bash scripts/kurs-cevir.sh "/g/My Drive/helpdesk-kurs" "/c/Users/USER/Desktop/DERSLER"
 # =====================================================================
 set -u
 
