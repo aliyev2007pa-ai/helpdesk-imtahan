@@ -28,8 +28,22 @@ set -u
 
 MENBE="${1:-}"
 HEDEF="${2:-}"
-CRF="${3:-26}"      # kicik reqem = daha yaxsi goruntu, daha boyuk fayl
-MAXEN="${4:-1280}"  # en cox genislik (piksel); kicik videolar BOYUDULMUR
+# --- Niye bu ayarlar (olculdu 11.12.2026, "13. HDDs.avi") -------------
+#
+# Kurs videolari EKRAN QEYDIDIR: tscc2 kodek, 1600x900, PCM ses —
+# yeni Camtasia tipli, icinde YAZI olan slaydlar.
+#
+# Uc ayar eyni 90 saniyelik dilimde yoxlanildi (33 deqiqelik ders ucun
+# texmin):
+#   720p + crf 26  -> ~38 MB   yazi kenarlari yumsalir, altcizgiler bulanir
+#   tam  + crf 23  -> ~48 MB
+#   tam  + crf 20  -> ~54 MB   orijinaldan FERQLENMIR
+#
+# Ferq cemi 16 MB, ona gore OLCU KICILDILMIR. Sebeb: sekilli suallar
+# videodan kesilen kadrlardan qurulur — slaydlarin yazisi oxunmursa
+# o suallar isə yaramaz.
+CRF="${3:-20}"      # kicik reqem = daha yaxsi goruntu, daha boyuk fayl
+MAXEN="${4:-1920}"  # YALNIZ bundan genis video kicildilir; 1600 toxunulmaz
 
 if [ -z "$MENBE" ] || [ -z "$HEDEF" ]; then
   echo "Istifade: bash scripts/kurs-cevir.sh \"<menbe>\" \"<hedef>\" [crf] [en]" >&2
@@ -128,7 +142,24 @@ for GIRIS in "${FAYLLAR[@]}"; do
     continue
   fi
 
-  # 2) Cevirme. `scale` kicik videolari BOYUTMUR (min istifade olunur).
+  # 2) ARTIQ HAZIR OLANI YENIDEN SIXMIRIQ.
+  #
+  # 145 faylin 19-u onsuz da h264 MP4-dur (meselen "17. RAID.mp4":
+  # 768x480, 10 MB). Onlari yeniden kodlasaq HEM vaxt itirerik, HEM de
+  # goruntu pislesir — h264-u yeniden h264 etmek hemise itkilidir.
+  # Ona gore sadece kopyalanir.
+  KODEK="$("$FP" -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$YERLI" 2>/dev/null)"
+  EN="$("$FP" -v error -select_streams v:0 -show_entries stream=width -of csv=p=0 "$YERLI" 2>/dev/null)"
+  if [ "${AD##*.}" = "mp4" ] || [ "${AD##*.}" = "MP4" ]; then
+    if [ "$KODEK" = "h264" ] && [ -n "$EN" ] && [ "$EN" -le "$MAXEN" ]; then
+      mv "$YERLI" "$CIXIS"
+      yaz "    hazir MP4 (h264 ${EN}px) — yeniden kodlanmadi, kopyalandi: $(mb "$CIXIS") MB"
+      OLDU=$((OLDU+1))
+      continue
+    fi
+  fi
+
+  # 3) Cevirme. `scale` kicik videolari BOYUTMUR (min istifade olunur).
   T0=$(date +%s)
   if ! "$FF" -hide_banner -loglevel error -y -i "$YERLI" \
         -c:v libx264 -crf "$CRF" -preset veryfast \
@@ -143,7 +174,7 @@ for GIRIS in "${FAYLLAR[@]}"; do
   fi
   T1=$(date +%s)
 
-  # 3) SURE YOXLAMASI — kesilme olub-olmadigini bu gosterir.
+  # 4) SURE YOXLAMASI — kesilme olub-olmadigini bu gosterir.
   CSURE="$(sure "$CIXIS")"
   FERQ="$(awk -v a="$GSURE" -v b="${CSURE:-0}" 'BEGIN{d=a-b; if(d<0)d=-d; printf "%.2f", d}')"
   if awk -v d="$FERQ" 'BEGIN{exit !(d>1)}'; then
@@ -155,7 +186,7 @@ for GIRIS in "${FAYLLAR[@]}"; do
 
   yaz "    hazir: $(mb "$CIXIS") MB | $((T1-T0)) sn | sure ferqi ${FERQ}s"
 
-  # 4) Yalniz yoxlama kecdikden sonra YERLI kopya silinir.
+  # 5) Yalniz yoxlama kecdikden sonra YERLI kopya silinir.
   #    Drive-dakı orijinala TOXUNULMUR.
   rm -f "$YERLI"
   OLDU=$((OLDU+1))
