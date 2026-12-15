@@ -69,6 +69,8 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Statik fayllar ve sekil optimallasdirmasi kenarda qalir.
-    "/((?!_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest|api/auth/).*)",
+    // `robots.txt` de kenarda: yoxsa sorgu burada `/giris`-e
+    // yonlendirilir (307) ve axtaris motoru robots faylini hec gormur.
+    "/((?!_next/static|_next/image|favicon.ico|icons/|manifest.webmanifest|robots.txt|api/auth/).*)",
   ],
 };
