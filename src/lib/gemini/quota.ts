@@ -142,3 +142,137 @@ export async function countToday(kind: UsageKind): Promise<number> {
 export async function underDailyLimit(kind: UsageKind): Promise<boolean> {
   return (await countToday(kind)) < dailyLimitFor(kind);
 }
+
+/** Ekranda gosterilen bir modelin bugunku veziyyeti. */
+export type QuotaLine = {
+  model: string;
+  islenmis: number;
+  hed: number;
+  qalan: number;
+};
+
+export type QuotaSummary = {
+  /** Modele gore setirler. Iki is eyni modeldedirse bir setir olur. */
+  setirler: QuotaLine[];
+  /** Hedde en yaxin model — ders sayini MEHZ bu mehdudlasdirir. */
+  dar_bogaz: QuotaLine;
+  /** Son tamamlanmis derse gore bir dersin qiymeti (ugurlu cagiri). */
+  ders_qiymeti: { model: string; cagiri: number }[] | null;
+  /** Yuxaridakina gore daha nece ders cixar. Olcu yoxdursa null. */
+  qalan_ders: number | null;
+  /** Hed ne vaxt sifirlanir (Baki saati ile, "12:00" kimi). */
+  sifirlanma: string;
+};
+
+/**
+ * Yukleme ekraninda gosterilen kvota xulasesi.
+ *
+ * NIYE LAZIM OLDU (17.12.2026, sahibin isteyi): "kac cagiri qaldigini
+ * gorum, cunki 20 deqiqelik video ile 40 deqiqelik eyni deyil".
+ * Dogrudur — ders uzandiqca METN dilimleri artir, yeni cagiri sayi
+ * videonun uzunlugundan asilidir. Ona gore sabit bir reqem yazmaq
+ * yanlis olardi: burada SON TAMAMLANMIS derslerin HEQIQI xerci olculur.
+ *
+ * DIQQET: son soz Google-dadir. Bu sayac yalniz bizim yazdigimiz ugurlu
+ * cagirilari bilir; hed asilanda Google 429 qaytarir ve ekranda
+ * "bugunku hed doldu" yazilir. Yeni buradaki "qalan" bir TEXMINDIR.
+ */
+export async function getQuotaSummary(): Promise<QuotaSummary> {
+  const supabase = getAdminSupabase();
+  const pencereBasi = quotaWindowStart().toISOString();
+
+  // Modele gore qrupla: eyni modeli paylasan isler bir setirde toplanir.
+  const modelBasina = new Map<string, UsageKind[]>();
+  for (const kind of ALL_KINDS) {
+    const model = modelForKind(kind);
+    modelBasina.set(model, [...(modelBasina.get(model) ?? []), kind]);
+  }
+
+  const setirler = await Promise.all(
+    [...modelBasina.entries()].map(async ([model, kinds]) => {
+      const { count } = await supabase
+        .from("gemini_usage")
+        .select("id", { count: "exact", head: true })
+        .gte("created_at", pencereBasi)
+        .eq("ok", true)
+        .in("kind", kinds);
+      const islenmis = count ?? 0;
+      const hed = dailyLimitFor(kinds[0]);
+      return { model, islenmis, hed, qalan: Math.max(0, hed - islenmis) };
+    }),
+  );
+
+  // Dar bogaz: NISBETEN en dolu olan model. Ders sayini o mehdudlasdirir.
+  const dar_bogaz = setirler.reduce((a, b) =>
+    a.qalan / a.hed <= b.qalan / b.hed ? a : b,
+  );
+
+  const ders_qiymeti = await sonDersinQiymeti(supabase);
+
+  let qalan_ders: number | null = null;
+  if (ders_qiymeti) {
+    // Her model ucun "qalan / bir dersin xerci" hesablanir, EN KICIYI
+    // goturulur: bir model bitende ders dayanir.
+    const paylar = ders_qiymeti
+      .map(({ model, cagiri }) => {
+        const setir = setirler.find((s) => s.model === model);
+        if (!setir || cagiri <= 0) return null;
+        return Math.floor(setir.qalan / cagiri);
+      })
+      .filter((n): n is number => n !== null);
+    if (paylar.length) qalan_ders = Math.min(...paylar);
+  }
+
+  return { setirler, dar_bogaz, ders_qiymeti, qalan_ders, sifirlanma: sifirlanmaSaati() };
+}
+
+/**
+ * SON TAMAMLANMIS dersin modele gore ugurlu cagiri sayi.
+ *
+ * Niye son ders, niye ortalama deyil: kurs boyu ders uzunluqlari
+ * yaxindir (20-45 deqiqe) ve ortalama alsaq kohne, hele model bolunmemis
+ * dovrun reqemleri neticeni korlayardi. Son ders en duzgun gostericidir.
+ */
+async function sonDersinQiymeti(
+  supabase: ReturnType<typeof getAdminSupabase>,
+): Promise<{ model: string; cagiri: number }[] | null> {
+  const { data: ders } = await supabase
+    .from("lessons")
+    .select("id")
+    .eq("status", "ready")
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!ders) return null;
+
+  const { data: sətirlər } = await supabase
+    .from("gemini_usage")
+    .select("kind")
+    .eq("lesson_id", ders.id)
+    .eq("ok", true);
+  if (!sətirlər?.length) return null;
+
+  const say = new Map<string, number>();
+  for (const s of sətirlər) {
+    const model = modelForKind(s.kind as UsageKind);
+    say.set(model, (say.get(model) ?? 0) + 1);
+  }
+  return [...say.entries()].map(([model, cagiri]) => ({ model, cagiri }));
+}
+
+/**
+ * Hed Google-in PASIFIK gun donumunde sifirlanir — gece yarisi Baki
+ * saati ile DEYIL. Istifadeci "sabah sifirlanir" deye gozlemesin deye
+ * saat Baki vaxti ile yazilir (qisda 12:00, yayda 11:00 olur, ona gore
+ * hesablanir, sabit yazilmir).
+ */
+function sifirlanmaSaati(): string {
+  const indi = new Date();
+  const novbetiSifir = new Date(quotaWindowStart(indi).getTime() + 86_400_000);
+  return new Intl.DateTimeFormat("az-AZ", {
+    timeZone: "Asia/Baku",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(novbetiSifir);
+}

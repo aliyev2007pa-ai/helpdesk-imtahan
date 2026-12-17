@@ -220,6 +220,21 @@ export const az = {
       "Analiz üçün hələ kifayət qədər məlumat yoxdur. Bir imtahan verin — nəticələr burada görünəcək.",
   },
 
+  quota: {
+    title: "Bugünkü Gemini haqqı",
+    used: "işlənib",
+    left: "qalıb",
+    mainModel: "Təhlil",
+    liteModel: "Mətn və suallar",
+    lessonCost: "Son dərs",
+    callsShort: "sorğu",
+    lessonsLeft: (n: number) => `Təxminən ${n} dərs də yükləyə bilərsiniz`,
+    noLessonsLeft: "Bugünkü haqq bitmək üzrədir — sabahı gözləyin",
+    noMeasure: "Dərs yükləndikcə burada «neçə dərs qalıb» da görünəcək",
+    resetsAt: (saat: string) => `Saat ${saat}-də sıfırlanır`,
+    note: "Son söz Google-dadır: haqq bitsə, yükləmə zamanı xəbərdarlıq çıxır.",
+  },
+
   settings: {
     geminiToday: "Bugünkü Gemini sorğuları (təhlil)",
     geminiQuestions: "Mətn və suallar",
