@@ -155,6 +155,8 @@ export const az = {
     lessonNotReady: "Bu dərs hələ hazır deyil.",
     undo: "Geri al",
     next: "Növbəti",
+    imageFailed: "Şəkil yüklənmədi. Səhifəni yeniləyin.",
+    unanswered: (n: number) => `${n} sual cavabsızdır — ilkinə keç`,
     allCorrect: "Bütün cavablar doğrudur.",
     noReadyLesson: "Hazır dərs yoxdur. Əvvəlcə bir dərs yükləyin.",
     resume: "Yarımçıq imtahanı davam etdir",

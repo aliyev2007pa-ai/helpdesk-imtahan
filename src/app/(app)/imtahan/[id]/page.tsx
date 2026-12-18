@@ -69,10 +69,15 @@ export default async function ExamPage(props: PageProps<"/imtahan/[id]">) {
 
     const paths = (frames ?? []).map((f) => f.storage_path as string);
     if (paths.length > 0) {
-      // Imtahan boyu etibarli olsun: 2 saat.
+      // 2 saat IDI ve AZ IDI. Imtahan yarimciq saxlanib sonra davam
+      // etdirile biler (`resume`) — hemin halda sehife yeniden
+      // qurulur, lakin ACIQ QALMIS sehifede unvanlar olurdu ve
+      // sekiller sessizce gelmirdi (18.12.2026). 24 saat verilir:
+      // bu kadrler dersin ekran goruntuleridir, qapali vedredir,
+      // unvani yalniz imtahanin sahibi alir.
       const { data: signed } = await admin.storage
         .from("frames")
-        .createSignedUrls(paths, 2 * 60 * 60);
+        .createSignedUrls(paths, 24 * 60 * 60);
       const byPath = new Map((signed ?? []).map((u) => [u.path ?? "", u.signedUrl as string]));
       for (const f of frames ?? []) {
         const url = byPath.get(f.storage_path as string);

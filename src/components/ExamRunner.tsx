@@ -62,6 +62,8 @@ export function ExamRunner({
   const [note, setNote] = useState<string | null>(null);
   const [undoFor, setUndoFor] = useState<string | null>(null);
   const [finishing, setFinishing] = useState(false);
+  /** Sekil gelmedi (imzali unvanin vaxti kecib ve s.). */
+  const [imageBroken, setImageBroken] = useState(false);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** Suala kecid: secim ve xeta mesaji sifirlanir. */
@@ -70,6 +72,7 @@ export function ExamRunner({
     setPicked(null);
     setDraft("");
     setNote(null);
+    setImageBroken(false);
   }
 
   const question = questions[index];
@@ -262,14 +265,33 @@ export function ExamRunner({
           </span>
         </div>
 
+        {/*
+          `key` MUTLEQDIR. Olmasa React eyni <img> elementini tekrar
+          isledir, yalniz `src`-i deyisir — ve brauzer YENI sekil
+          yuklenene (ve ya yuklenmese HEC VAXT) kohnesini ekranda
+          saxlayir. 18.12.2026-da sahib bunu gordu: ardicil sekilli
+          suallarda (19-22) sual deyisirdi, sekil qalirdi.
+          `key` ile her sual oz elementini alir, kohne sekil qalmir.
+        */}
         {question.imageUrl ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
-            src={question.imageUrl}
-            alt=""
-            decoding="async"
-            className="aspect-video w-full rounded-card border border-line bg-cream object-cover"
-          />
+          <figure key={question.id}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={question.imageUrl}
+              alt=""
+              decoding="async"
+              onError={() => setImageBroken(true)}
+              className="aspect-video w-full rounded-card border border-line bg-cream object-cover"
+            />
+            {/* Imzali unvanin vaxti kecibse sekil gelmir — ne oldugunu
+                yazmasaq istifadeci bos cercive gorur ve ne edeceyini
+                bilmir. */}
+            {imageBroken ? (
+              <figcaption className="mt-1 text-center text-xs text-clay">
+                {az.exam.imageFailed}
+              </figcaption>
+            ) : null}
+          </figure>
         ) : null}
 
         <p className="text-base font-medium leading-relaxed text-ink">{question.prompt}</p>
@@ -442,11 +464,19 @@ export function ExamRunner({
         ) : null}
 
         {index < questions.length - 1 ? (
+          /*
+            Evveller burada `disabled={!answered}` vardi ve bu TELE idi:
+            cavab gonderilmesi ucurdusa (telefonda sebeke kesilmesi,
+            serverin xetasi) `answered` HEC VAXT dolmurdu, duyme ise
+            hemise solgun qalirdi. Istifadeci imtahanin ortasinda
+            ilisib qalirdi — 18.12.2026-da mehz bu basa geldi.
+            Kecid serbest olmalidir; cavab telebi IMTAHANI BITIR
+            duymesinde qalir, orada hec ne itmir.
+          */
           <button
             type="button"
             onClick={() => goTo(index + 1)}
-            disabled={!answered}
-            className="h-11 flex-[3] rounded-card bg-teal font-medium text-surface disabled:opacity-50"
+            className="h-11 flex-[3] rounded-card bg-teal font-medium text-surface"
           >
             {az.exam.next}
           </button>
@@ -461,6 +491,18 @@ export function ExamRunner({
           </button>
         )}
       </div>
+
+      {/* Kecid serbest oldugu ucun sonda "niye bitire bilmirem?" sualini
+          qabaqlayiriq: nece sual qaldigini ve ilkine kecidi veririk. */}
+      {!allAnswered && index === questions.length - 1 ? (
+        <button
+          type="button"
+          onClick={() => goTo(questions.findIndex((q) => !state[q.id]))}
+          className="text-center text-xs text-clay underline"
+        >
+          {az.exam.unanswered(questions.length - answeredCount)}
+        </button>
+      ) : null}
     </div>
   );
 }
