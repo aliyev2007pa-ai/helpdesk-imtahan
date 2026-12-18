@@ -17,7 +17,14 @@ export type GeminiPart =
       fileData: { mimeType: string; fileUri: string };
       /** Videonun yalniz bir hissesini istemek ucun, meselen "600s". */
       videoMetadata?: { startOffset: string; endOffset: string };
-    };
+    }
+  /**
+   * Sekil BIRBASA sorgunun icinde (base64). Kadrlar kicikdir (~50 KB),
+   * ona gore Files API-ye yuklemeye deymez.
+   * `verify-frames.ts` bunu isledir: modelin kadri HEQIQETEN gormesi
+   * ucun yeganə yol budur.
+   */
+  | { inlineData: { mimeType: string; data: string } };
 
 /**
  * Olculdu (04.12.2026): eyni video ucun eyni istek bezen 44 saniyede

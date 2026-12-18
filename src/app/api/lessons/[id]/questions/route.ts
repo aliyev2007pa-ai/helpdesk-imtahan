@@ -1,6 +1,7 @@
 import { NextResponse, after } from "next/server";
 import { matchesInternalKey } from "@/lib/internal-key";
 import { z } from "zod";
+import { verifyFrames } from "@/lib/pipeline/verify-frames";
 import { requireAdmin } from "@/lib/auth";
 import { getAdminSupabase } from "@/lib/supabase/server";
 import { generateJson } from "@/lib/gemini/generate";
@@ -230,11 +231,35 @@ export async function POST(
     .update({ status: "generating_questions", failed_step: null, error_message: null })
     .eq("id", id);
 
+  // Kadrlar sekilli sual ucun isledilmezden EVVEL yoxlanilir: analizde
+  // yazilan basliq TEXMINDIR, hemin saniyedeki kadrda bambasqa sey ola
+  // biler (18.12.2026 — etrafli izah `verify-frames.ts` icindedir).
+  // Yoxlama bir defelikdir: ikinci cagirisda `usable` artiq doludur.
+  try {
+    const v = await verifyFrames(id);
+    if (v.yoxlanildi > 0) {
+      console.log(
+        "[kadr-yoxlama] %d kadr: %d yararli, %d atildi",
+        v.yoxlanildi,
+        v.yararli,
+        v.atilan,
+      );
+    }
+  } catch (err) {
+    // Yoxlama alinmasa sual uretimi DAYANMIR — sadece yoxlanilmamis
+    // kadrlar asagidaki suzgecden kecmir, yeni sekilli sual yazilmir.
+    console.warn("[kadr-yoxlama] kecildi: %s", String(err));
+  }
+
   const { data: frameRows } = await supabase
     .from("frames")
     .select("id, timestamp_seconds, caption, storage_path")
     .eq("lesson_id", id)
     .not("storage_path", "is", null)
+    // YALNIZ yoxlanilib yararli sayilanlar. Yoxlanilmamis (null) kadr da
+    // kenarda qalir: sekli GORMEDEN sekilli sual yazmaq mehz bizi bu
+    // sehve salmisdi.
+    .eq("usable", true)
     .order("timestamp_seconds", { ascending: true });
 
   const frames = (frameRows ?? []).map((f) => ({
